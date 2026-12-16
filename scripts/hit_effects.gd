@@ -204,8 +204,86 @@ static func spawn_directional_blood(parent: Node, pos: Vector3, bullet_dir: Vect
 		mist.emitting = true
 		mist.finished.connect(mist.queue_free)
 
-## QA-fix TASK-0022: объёмный взрыв — слои огня, ударная волна, дым, осколки,
-## вспышка, подпалина и низкочастотный «бум». Заменяет «пик и жёлтый шар».
+static var _exp_meshes: Dictionary = {}
+static var _exp_mats: Dictionary = {}
+
+static func _exp_mesh(key: String) -> Mesh:
+	if _exp_meshes.has(key):
+		return _exp_meshes[key]
+	var mesh: Mesh
+	match key:
+		"sphere":
+			var sphere := SphereMesh.new()
+			sphere.radius = 1.0
+			sphere.height = 2.0
+			sphere.radial_segments = 10
+			sphere.rings = 6
+			mesh = sphere
+		"torus":
+			var torus := TorusMesh.new()
+			torus.inner_radius = 0.85
+			torus.outer_radius = 1.12
+			torus.rings = 12
+			torus.ring_segments = 8
+			mesh = torus
+		"puff":
+			var puff := SphereMesh.new()
+			puff.radius = 0.5
+			puff.height = 1.0
+			puff.material = _exp_mat("puff")
+			mesh = puff
+		"frag":
+			var frag := BoxMesh.new()
+			frag.size = Vector3(0.06, 0.06, 0.10)
+			frag.material = _exp_mat("frag")
+			mesh = frag
+		_:
+			var quad := PlaneMesh.new()
+			quad.size = Vector2(1.0, 1.0)
+			mesh = quad
+	_exp_meshes[key] = mesh
+	return mesh
+
+static func _exp_mat(key: String) -> StandardMaterial3D:
+	if _exp_mats.has(key):
+		return _exp_mats[key]
+	var mat := StandardMaterial3D.new()
+	match key:
+		"fire_inner", "fire_outer":
+			mat.albedo_color = Color(1.0, 0.55, 0.15, 0.95 if key == "fire_inner" else 0.55)
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.38, 0.07)
+			mat.emission_energy_multiplier = 3.2
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"ring":
+			mat.albedo_color = Color(0.88, 0.80, 0.62, 0.50)
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"puff":
+			mat.albedo_color = Color(0.30, 0.29, 0.27, 0.42)
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		"frag":
+			mat.albedo_color = Color(0.30, 0.27, 0.22)
+			mat.emission_enabled = true
+			mat.emission = Color(0.9, 0.45, 0.12)
+			mat.emission_energy_multiplier = 0.6
+		_:
+			mat.albedo_texture = _get_hole_texture()
+			mat.albedo_color = Color(0.20, 0.18, 0.16, 0.85)
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_exp_mats[key] = mat
+	return mat
+
+## Объёмный взрыв: два слоя пламени, ударная волна, дым, осколки, свет,
+## подпалина. Меши и материалы кэшируются статически; прозрачность гасится
+## через GeometryInstance3D.transparency, поэтому общий материал безопасен.
 static func spawn_explosion(parent: Node, pos: Vector3, power := 1.0) -> void:
 	if parent == null:
 		return
@@ -215,64 +293,33 @@ static func spawn_explosion(parent: Node, pos: Vector3, power := 1.0) -> void:
 	for i in range(2):
 		var radius := (0.85 + 0.45 * float(i)) * power
 		var sphere := MeshInstance3D.new()
-		var mesh := SphereMesh.new()
-		mesh.radius = radius
-		mesh.height = radius * 2.0
-		mesh.radial_segments = 10
-		mesh.rings = 6
-		sphere.mesh = mesh
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(1.0, 0.55, 0.15, 0.95 if i == 0 else 0.55)
-		mat.emission_enabled = true
-		mat.emission = Color(1.0, 0.38, 0.07)
-		mat.emission_energy_multiplier = 3.2
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		sphere.material_override = mat
+		sphere.mesh = _exp_mesh("sphere")
+		sphere.material_override = _exp_mat("fire_inner" if i == 0 else "fire_outer")
+		sphere.scale = Vector3.ONE * radius
 		sphere.position = pos + Vector3.UP * 0.55 * power
 		sphere.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(sphere)
 		var tw := sphere.create_tween()
-		tw.tween_property(sphere, "scale", Vector3.ONE * (2.4 + float(i)), 0.30 + 0.10 * float(i)).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.32 + 0.16 * float(i))
+		tw.tween_property(sphere, "scale", Vector3.ONE * radius * (2.4 + float(i)), 0.30 + 0.10 * float(i)).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(sphere, "transparency", 1.0, 0.32 + 0.16 * float(i))
 		tw.tween_callback(sphere.queue_free)
 
 	# 2) Ударная волна по земле.
 	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.85 * power
-	torus.outer_radius = 1.12 * power
-	torus.rings = 12
-	torus.ring_segments = 8
-	ring.mesh = torus
-	var ring_mat := StandardMaterial3D.new()
-	ring_mat.albedo_color = Color(0.88, 0.80, 0.62, 0.50)
-	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	ring.material_override = ring_mat
+	ring.mesh = _exp_mesh("torus")
+	ring.material_override = _exp_mat("ring")
 	ring.position = pos + Vector3.UP * 0.12
-	ring.scale = Vector3(1.0, 0.22, 1.0)
+	ring.scale = Vector3(power, 0.22 * power, power)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(ring)
 	var ring_tw := ring.create_tween()
 	ring_tw.tween_property(ring, "scale", Vector3(7.5, 0.3, 7.5) * power, 0.5).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	ring_tw.parallel().tween_property(ring_mat, "albedo_color:a", 0.0, 0.5)
+	ring_tw.parallel().tween_property(ring, "transparency", 1.0, 0.5)
 	ring_tw.tween_callback(ring.queue_free)
 
-	# 3) Поднимающийся столб дыма (плавно, не мгновенный шар).
+	# 3) Поднимающийся столб дыма.
 	var smoke := CPUParticles3D.new()
-	var puff := SphereMesh.new()
-	puff.radius = 0.5
-	puff.height = 1.0
-	var puff_mat := StandardMaterial3D.new()
-	puff_mat.albedo_color = Color(0.30, 0.29, 0.27, 0.42)
-	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	puff.material = puff_mat
-	smoke.mesh = puff
+	smoke.mesh = _exp_mesh("puff")
 	smoke.amount = 20 if low else 32
 	smoke.lifetime = 3.4
 	smoke.one_shot = true
@@ -286,7 +333,6 @@ static func spawn_explosion(parent: Node, pos: Vector3, power := 1.0) -> void:
 	smoke.scale_amount_max = 2.4 if low else 3.2
 	smoke.position = pos + Vector3.UP * 0.45
 	smoke.fixed_fps = 20
-	# Дальние облака не рисуем — огромные прозрачные сферы убивают fillrate.
 	smoke.visibility_range_end = 70.0 if low else 200.0
 	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(smoke)
@@ -295,15 +341,7 @@ static func spawn_explosion(parent: Node, pos: Vector3, power := 1.0) -> void:
 
 	# 4) Осколки и искры.
 	var debris := CPUParticles3D.new()
-	var frag := BoxMesh.new()
-	frag.size = Vector3(0.06, 0.06, 0.10)
-	var frag_mat := StandardMaterial3D.new()
-	frag_mat.albedo_color = Color(0.30, 0.27, 0.22)
-	frag_mat.emission_enabled = true
-	frag_mat.emission = Color(0.9, 0.45, 0.12)
-	frag_mat.emission_energy_multiplier = 0.6
-	frag.material = frag_mat
-	debris.mesh = frag
+	debris.mesh = _exp_mesh("frag")
 	debris.amount = 18 if low else 34
 	debris.lifetime = 1.1
 	debris.one_shot = true
@@ -338,24 +376,13 @@ static func spawn_explosion(parent: Node, pos: Vector3, power := 1.0) -> void:
 
 	# 6) Подпалина на земле.
 	var scorch := MeshInstance3D.new()
-	var quad := PlaneMesh.new()
-	quad.size = Vector2(3.4 * power, 3.4 * power)
-	scorch.mesh = quad
-	var scorch_mat := StandardMaterial3D.new()
-	scorch_mat.albedo_texture = _get_hole_texture()
-	scorch_mat.albedo_color = Color(0.20, 0.18, 0.16, 0.85)
-	scorch_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	scorch_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	scorch_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	scorch.material_override = scorch_mat
+	scorch.mesh = _exp_mesh("quad")
+	scorch.material_override = _exp_mat("scorch")
 	scorch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(scorch)
 	scorch.global_transform = _surface_transform(Vector3(pos.x, 0.02, pos.z), Vector3.UP, 0.0)
+	scorch.scale = Vector3(3.4 * power, 3.4 * power, 1.0)
 	_register_decal(scorch)
-
-	# Звук взрыва играет вызывающий код (combat_audio.play_explosion_3d с
-	# запечённым explosion.wav): синтезированный в GDScript «бум» удалён,
-	# он звучал как 8-битная консоль и дублировал настоящий сэмпл.
 
 static func spawn_bullet_hole(parent: Node, pos: Vector3, normal: Vector3) -> void:
 	if parent == null:
