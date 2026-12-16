@@ -113,6 +113,7 @@ var difficulty_spread_mult: float = 1.0
 var difficulty_reaction_mult: float = 1.0
 var difficulty_recovery_mult: float = 1.0
 var _medic_timer: float = randf_range(3.0, 6.0)
+var _drone_panic_cooldown := 0.0
 var _cached_player: Node3D = null
 
 static var profile_build := false
@@ -207,7 +208,6 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_apply_gravity(delta)
-	_handle_effects(delta)
 	if _perception != null:
 		_perception.tick(delta, _get_self_collision_rids())
 	_update_ai(delta)
@@ -236,6 +236,7 @@ func _update_animation(delta: float) -> void:
 	if _visuals != null:
 		_visuals.update_motion(horiz_vel, horiz_vel > SPEED_WALK + 0.5, stance >= 1, stance == 2, is_reloading)
 		_visuals.update_effects(delta, true)
+	_body.apply_stance(stance)
 
 ## Мягкое расталкивание союзников: боты не сбиваются в кучу в углах и проходах.
 func _update_ai(delta: float) -> void:
@@ -246,6 +247,7 @@ func _update_ai(delta: float) -> void:
 
 	# QA-fix TASK-0022: услышав жужжание дрона, бойцы разбегаются или стреляют по нему.
 	_drone_timer -= delta
+	_drone_panic_cooldown -= delta
 	if _drone_timer <= 0.0:
 		_drone_timer = 0.5 + float(get_instance_id() % 5) * 0.02
 		_nearest_drone_cached = _nearest_enemy_drone()
@@ -254,7 +256,9 @@ func _update_ai(delta: float) -> void:
 		nearest_drone = null
 	if nearest_drone != null:
 		var drone_range := global_position.distance_to(nearest_drone.global_position)
-		if drone_range < 16.0 and current_target != nearest_drone:
+		# У бота есть живая цель — сначала бой; дрон лишь повод отойти, когда цели нет.
+		if drone_range < 16.0 and current_target == null and _drone_panic_cooldown <= 0.0:
+			_drone_panic_cooldown = randf_range(2.0, 3.5)
 			var away := global_position - nearest_drone.global_position
 			away.y = 0.0
 			if away.length_squared() > 0.01:
@@ -299,7 +303,7 @@ func _update_ai(delta: float) -> void:
 
 	# В бою остаёмся, пока цель видна или контакт свежий; иначе идём проверять
 	# последнюю известную точку, а не мгновенно забываем врага.
-	if target != null and (_perception.target_visible or _perception.last_seen_age <= 1.2):
+	if target != null and (_perception.target_visible or _perception.last_seen_age <= TUNING.TARGET_MEMORY):
 		ai_state = State.COMBAT
 		_combat_behavior(delta)
 		return
@@ -332,6 +336,8 @@ func _reload_movement(delta: float) -> void:
 ## Проверка последнего контакта: подойти, осмотреться, затем вернуться к наступлению.
 func _investigate_behavior(delta: float) -> void:
 	var point := _perception.alert_position
+	if _perception.target != null and _perception.last_seen_age <= TUNING.TARGET_MEMORY and not _perception.last_known_position.is_zero_approx():
+		point = _perception.last_known_position
 	var to := point - global_position
 	to.y = 0.0
 	if to.length() < 2.0 or _perception.alert_age > TUNING.ALERT_MEMORY - 0.5:
@@ -626,12 +632,6 @@ func _advance_behavior(delta: float) -> void:
 	if _visuals != null:
 		_visuals.set_gun_pitch(0.0)
 		_visuals.set_look(0.0, 0.0)
-
-## Процедурный обход препятствий (стен, заборов, мешков).
-## Вызывается ровно один раз за кадр из _resolve_movement.
-func _handle_effects(delta: float) -> void:
-	if _visuals != null:
-		_visuals.update_effects(delta, true)
 
 func _shout(phrase: String, color: Color) -> void:
 	if _visuals != null and not is_dead:

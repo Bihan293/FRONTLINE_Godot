@@ -15,3 +15,5 @@ class_name FRONTLINEWeaponDef
 @export var range_m := 0.0
 @export var muzzle_velocity := 0.0
 @export var sound_pitch := 1.0
+# Множитель FOV в прицеливании: 0.38 — снайперский зум, 0.86 — пистолет.
+@export var ads_fov_scale := 0.78

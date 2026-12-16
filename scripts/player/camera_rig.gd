@@ -51,15 +51,10 @@ func update_fov(delta: float) -> void:
 	var target_fov := GameSettings.fov
 	if bool(_player.get("aiming")):
 		var weapons = _player.get("_weapons")
-		var weapon = weapons.call("current_def")
-		var weapon_id := str(weapon.id)
-		if weapon_id == "kar98k":
-			target_fov *= 0.38
-		elif weapon_id == "mosin":
-			target_fov *= 0.58
-		else:
-			target_fov *= 0.78
-	camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 9.0, 0.0, 1.0))
+		var weapon: FRONTLINEWeaponDef = weapons.call("current_def")
+		# Зум теперь живёт в WeaponDef, а не в if-цепочке по id.
+		target_fov *= clampf(float(weapon.ads_fov_scale), 0.20, 1.0)
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-delta * 12.0))
 
 func process_lean_and_position(delta: float, planar_speed: float, current_speed: float) -> void:
 	var stance := int(_player.get("stance"))
@@ -98,10 +93,13 @@ func process_lean_and_position(delta: float, planar_speed: float, current_speed:
 			lean_side = signf(lean_side) * minf(absf(lean_side), available)
 	var lean_target := lean_side / 0.42
 	lean_amount = lerpf(lean_amount, lean_target, clampf(delta * 12.0, 0.0, 1.0))
-	camera.position.y = lerpf(camera.position.y, target_y + cam_bob_y - landing_anim * 0.09, delta * 12.0)
-	camera.position.x = lerpf(camera.position.x, cam_bob_x + lean_amount * 0.42, delta * 12.0)
+	# Экспоненциальное сглаживание не «перелетает» цель на пропущенном кадре,
+	# в отличие от delta * 12 при hitch больше 83 мс.
+	var pos_weight := 1.0 - exp(-delta * 12.0)
+	camera.position.y = lerpf(camera.position.y, target_y + cam_bob_y - landing_anim * 0.09, pos_weight)
+	camera.position.x = lerpf(camera.position.x, cam_bob_x + lean_amount * 0.42, pos_weight)
 
-func apply_look(delta: float = 0.016) -> void:
+func apply_look(delta: float = 0.016, decay_shake := true) -> void:
 	var yaw := float(_player.get("yaw"))
 	var pitch := float(_player.get("pitch"))
 	var recoil: Vector2 = _player.get("recoil")
@@ -111,16 +109,18 @@ func apply_look(delta: float = 0.016) -> void:
 	var mobile_move: Vector2 = _player.get("mobile_move")
 	var strafe_roll := -mobile_move.x * deg_to_rad(2.2) if not aiming else 0.0
 
-	# Инерция и упругий лаг нательной камеры (Bodycam)
-	var cam_lag_speed := lerpf(16.0, 38.0, aim_blend)
-	cam_yaw = lerp_angle(cam_yaw, yaw, clampf(delta * cam_lag_speed, 0.0, 1.0))
-	cam_pitch = lerpf(cam_pitch, pitch, clampf(delta * cam_lag_speed, 0.0, 1.0))
-	var yaw_diff := wrapf(cam_yaw - yaw, -PI, PI)
+	# Прицел всегда смотрит ровно туда, куда игрок повёл палец/мышь.
+	# Раньше камера догоняла yaw/pitch с лагом 16-38 ед./с, и на телефоне
+	# перекрестие отставало от пальца на 2-4 кадра.
+	cam_yaw = yaw
+	cam_pitch = pitch
+	var yaw_diff := 0.0
 	var yaw_speed := (yaw - _last_applied_yaw) / maxf(delta, 0.001)
 	_last_applied_yaw = yaw
 	var turn_roll := clampf(-yaw_speed * 0.010, -deg_to_rad(3.5), deg_to_rad(3.5)) * (1.0 - aim_blend * 0.85)
 
-	cam_shake_trauma = maxf(0.0, cam_shake_trauma - delta * 4.2)
+	if decay_shake:
+		cam_shake_trauma = maxf(0.0, cam_shake_trauma - delta * 4.2)
 	var shake_mag := cam_shake_trauma * cam_shake_trauma
 	var shake_rot := Vector3(
 		randf_range(-1.0, 1.0) * deg_to_rad(2.2) * shake_mag,
@@ -137,6 +137,17 @@ func apply_look(delta: float = 0.016) -> void:
 		yaw_diff * 0.65 + recoil.x + shake_rot.y,
 		total_roll
 	)
+
+## Сброс после респавна: камера мгновенно становится в новое направление,
+## без «хлыста» из старого yaw.
+func reset() -> void:
+	cam_yaw = float(_player.get("yaw"))
+	cam_pitch = float(_player.get("pitch"))
+	cam_shake_trauma = 0.0
+	lean_amount = 0.0
+	lean_toggle = 0
+	_last_applied_yaw = cam_yaw
+	apply_look()
 
 func add_trauma(amount: float) -> void:
 	cam_shake_trauma = clampf(cam_shake_trauma + amount, 0.0, 1.0)

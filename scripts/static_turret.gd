@@ -165,6 +165,7 @@ func try_fire(player: Node3D) -> bool:
 		_flash_time = 0.05
 	if _sfx != null:
 		_sfx.global_position = origin
+		_sfx.stream = WEAPON_SOUND.get_shot("ppsh41")
 		_sfx.pitch_scale = 0.86 + randf_range(-0.03, 0.03)
 		_sfx.play()
 	HIT_EFFECTS.spawn_casing(world, origin - direction * 0.5 + Vector3.UP * 0.08, Vector3(randf_range(-1.2, 1.2), 2.4, randf_range(-1.2, 1.2)))

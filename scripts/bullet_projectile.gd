@@ -5,7 +5,9 @@ extends Node3D
 
 const HIT_EFFECTS = preload("res://scripts/hit_effects.gd")
 const COMBAT_AUDIO = preload("res://scripts/combat_audio.gd")
-const COLLISION_MASK := (1 << 0) | (1 << 1) | (1 << 2)
+# Слой тела (1<<2) намеренно исключён: капсула движения шире хитбоксов и
+# перехватывала все попадания, из-за чего урон всегда считался в грудь.
+const COLLISION_MASK := (1 << 0) | (1 << 1)
 
 var velocity := Vector3.ZERO
 var gravity := 9.81
@@ -69,8 +71,17 @@ func _physics_process(delta: float) -> void:
 		_query.to = to
 	var hit := get_world_3d().direct_space_state.intersect_ray(_query)
 	if not hit.is_empty():
-		_resolve_impact(hit, velocity.normalized())
-		queue_free()
+		if _resolve_impact(hit, velocity.normalized()):
+			queue_free()
+			return
+		# Свой боец на линии: пуля не растворяется в союзнике, а проходит дальше.
+		var pass_to: Vector3 = hit.get("position", to) + velocity.normalized() * 0.35
+		distance_travelled += from.distance_to(pass_to)
+		global_position = pass_to
+		if distance_travelled >= max_distance:
+			queue_free()
+			return
+		_face_velocity()
 		return
 	global_position = to
 	velocity += acceleration * delta
@@ -141,7 +152,8 @@ func _face_velocity() -> void:
 	var up := Vector3.FORWARD if absf(velocity.normalized().dot(Vector3.UP)) > 0.98 else Vector3.UP
 	look_at(global_position + velocity.normalized(), up)
 
-func _resolve_impact(hit: Dictionary, direction: Vector3) -> void:
+## Возвращает true, если пуля израсходована попаданием, false — если прошла сквозь союзника.
+func _resolve_impact(hit: Dictionary, direction: Vector3) -> bool:
 	var collider = hit.get("collider")
 	var position: Vector3 = hit.get("position", global_position)
 	var normal: Vector3 = hit.get("normal", -direction)
@@ -155,26 +167,33 @@ func _resolve_impact(hit: Dictionary, direction: Vector3) -> void:
 		if actor == null and collider.has_method("receive_hit"):
 			actor = collider
 	if actor is Node and actor.has_method("receive_hit"):
-		_apply_actor_hit(actor, collider, position, direction)
-	else:
-		var world := get_parent()
-		if world != null:
-			HIT_EFFECTS.spawn_bullet_hole(world, position, normal)
-			COMBAT_AUDIO.play_surface_impact(world, position, normal, "ground")
+		return _apply_actor_hit(actor, collider, position, direction)
+	var world := get_parent()
+	if world != null:
+		HIT_EFFECTS.spawn_bullet_hole(world, position, normal)
+		COMBAT_AUDIO.play_surface_impact(world, position, normal, "ground")
+	return true
 
-func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, direction: Vector3) -> void:
+func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, direction: Vector3) -> bool:
 	if actor == shooter or not is_instance_valid(actor):
-		return
+		return false
 	var region := "chest"
 	if collider is Node and collider.has_meta("region"):
 		region = str(collider.get_meta("region"))
+	elif actor is Node3D:
+		# Игрок без отдельных хитбоксов: регион считаем по высоте попадания.
+		var local_y: float = position.y - (actor as Node3D).global_position.y
+		if local_y > 1.55:
+			region = "head"
+		elif local_y < 0.85:
+			region = "leg"
 	var target_team := ""
 	if "team_name" in actor:
 		target_team = str(actor.get("team_name"))
 	elif actor.is_in_group("player"):
 		target_team = MatchState.player_team
 	if target_team != "" and target_team == shooter_team:
-		return
+		return false
 
 	var damage := player_damage if player_damage > 0 and actor.is_in_group("player") else base_damage
 	match region:
@@ -189,7 +208,7 @@ func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, directio
 	if result is int or result is float:
 		applied = int(result)
 	if applied <= 0:
-		return
+		return true
 	var world := get_parent()
 	if is_instance_valid(actor) and (actor.is_in_group("explosive_barrels") or actor.is_in_group("metal_targets")):
 		COMBAT_AUDIO.play_surface_impact(world, position, -direction, "metal")
@@ -198,4 +217,5 @@ func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, directio
 		HIT_EFFECTS.spawn_directional_blood(actor, position, direction, region == "head", world)
 	if is_instance_valid(shooter) and shooter.has_method("on_projectile_hit"):
 		shooter.call("on_projectile_hit", actor, applied, was_alive, region)
+	return true
 

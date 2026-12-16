@@ -7,8 +7,9 @@ class_name FRONTLINEWorldEnvironment
 ## чтобы полигон, деревня и тактическая карта не расходились по цвету и
 ## «плоскости» картинки.
 ##
-## Compatibility-рендерер поддерживает SSAO и Glow, поэтому контактные тени
-## и вспышки выстрелов получают объём без перехода на Vulkan.
+## В GL Compatibility SSAO не поддерживается (настройки игнорируются), поэтому
+## контактные тени заменены затемнением у основания геометрии, а объём дают
+## Glow, туман и направленные тени. Настройки SSAO здесь намеренно не задаются.
 
 const QUALITY_LOW := 0
 const QUALITY_MEDIUM := 1
@@ -56,19 +57,10 @@ static func make(
 	environment.adjustment_contrast = 1.10
 	environment.adjustment_saturation = 1.06
 
-	# Контактные тени: именно они «приземляют» ящики, мешки и технику.
-	# На слабом пресете выключены, чтобы не тратить fillrate.
-	environment.ssao_enabled = quality > QUALITY_LOW
-	environment.ssao_radius = 0.9
-	environment.ssao_intensity = 1.45 if quality == QUALITY_HIGH else 1.05
-	environment.ssao_power = 1.6
-	environment.ssao_detail = 0.5
-	environment.ssao_horizon = 0.06
-	environment.ssao_sharpness = 0.98
-	environment.ssao_light_affect = 0.15
-
 	# Glow: вспышки выстрелов, взрывы и диск солнца получают «дорогой» ореол.
-	environment.glow_enabled = true
+	# На низком пресете выключен: bloom — это полноэкранные проходы, а телефон
+	# на этом пресете и без него упирается в fillrate.
+	environment.glow_enabled = quality > QUALITY_LOW
 	environment.glow_intensity = 0.60
 	environment.glow_strength = 1.0
 	environment.glow_bloom = 0.05
@@ -77,13 +69,13 @@ static func make(
 	environment.glow_hdr_scale = 2.0
 	environment.glow_hdr_luminance_cap = 12.0
 	# Только средние уровни: широкий дешёвый ореол без «мыла» по всему экрану.
-	environment.set("glow_levels/1", false)
-	environment.set("glow_levels/2", true)
-	environment.set("glow_levels/3", true)
-	environment.set("glow_levels/4", true)
-	environment.set("glow_levels/5", false)
-	environment.set("glow_levels/6", false)
-	environment.set("glow_levels/7", false)
+	environment.set("glow_levels/1", 0.0)
+	environment.set("glow_levels/2", 1.0)
+	environment.set("glow_levels/3", 1.0)
+	environment.set("glow_levels/4", 1.0)
+	environment.set("glow_levels/5", 0.0)
+	environment.set("glow_levels/6", 0.0)
+	environment.set("glow_levels/7", 0.0)
 
 	environment.fog_enabled = GameSettings.fog_enabled()
 	environment.fog_light_color = Color(0.62, 0.70, 0.78)

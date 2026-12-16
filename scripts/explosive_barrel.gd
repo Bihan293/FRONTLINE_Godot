@@ -197,6 +197,12 @@ func _ignite() -> void:
 	is_burning = true
 	_fuse_timer = randf_range(0.9, 1.4)
 
+	# Свой экземпляр материала на горящую бочку: раньше пульсация писала в
+	# общий статический материал, и все бочки на карте начинали светиться.
+	if _barrel_mesh != null:
+		var burning_mat: StandardMaterial3D = _get_baked_barrel_material().duplicate()
+		_barrel_mesh.material_override = burning_mat
+
 	# Факел пламени из пробоины
 	_fire_particles = CPUParticles3D.new()
 	var flame_mesh := SphereMesh.new()

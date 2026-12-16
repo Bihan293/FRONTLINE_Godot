@@ -6,8 +6,14 @@ class_name FRONTLINEAmbience
 ## - Свист и щелчок пролетающих рядом пуль (Supersonic Bullet Whiz)
 ## - Далёкие раскаты артиллерии фронта
 
-const AUDIO_SAMPLE_RATE := 22050
 const COMBAT_AUDIO = preload("res://scripts/combat_audio.gd")
+
+const SFX_WHIZ: AudioStreamWAV = preload("res://assets/audio/bullet_whiz.wav")
+const SFX_ARTILLERY: Array[AudioStreamWAV] = [
+	preload("res://assets/audio/artillery_01.wav"),
+	preload("res://assets/audio/artillery_02.wav"),
+	preload("res://assets/audio/artillery_03.wav"),
+]
 
 static var instance: FRONTLINEAmbience
 
@@ -25,75 +31,21 @@ func _exit_tree() -> void:
 		instance = null
 
 func _build_audio_players() -> void:
-	var whiz_stream := _make_whiz_stream()
+	# Запечённые сэмплы вместо синтеза в GDScript: старый вариант генерировал
+	# «8-битную» артиллерию на старте и стоил кадров при спавне мира.
 	for i in range(3):
 		var p := AudioStreamPlayer.new()
-		p.stream = whiz_stream
-		p.volume_db = -8.0
+		p.stream = SFX_WHIZ
+		p.volume_db = -7.0
 		p.bus = &"Ambience"
 		add_child(p)
 		_whiz_players.append(p)
 
 	_artillery_player = AudioStreamPlayer.new()
-	_artillery_player.stream = _make_artillery_stream()
-	_artillery_player.volume_db = -11.0
+	_artillery_player.stream = SFX_ARTILLERY[0]
+	_artillery_player.volume_db = -9.0
 	_artillery_player.bus = &"Ambience"
 	add_child(_artillery_player)
-
-func _make_whiz_stream() -> AudioStreamWAV:
-	var duration := 0.24
-	var frame_count := int(AUDIO_SAMPLE_RATE * duration)
-	var pcm := PackedByteArray()
-	pcm.resize(frame_count * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	var filtered_noise := 0.0
-	for i in range(frame_count):
-		var t := float(i) / float(AUDIO_SAMPLE_RATE)
-		var progress := t / duration
-		var noise := rng.randf_range(-1.0, 1.0)
-		filtered_noise = lerpf(filtered_noise, noise, 0.34)
-		var envelope := pow(maxf(0.0, sin(PI * progress)), 0.7)
-		# QA-fix TASK-0022: без тонального «писка» — только широкополосный
-		# шумовой свист пули, как у реального пролёта.
-		var crack := noise * exp(-t * 85.0) * 0.5
-		var high := noise - filtered_noise
-		var sample := (filtered_noise * 0.45 + high * 0.35 + crack) * envelope * 0.55
-		pcm.encode_s16(i * 2, clampi(roundi(sample * 32767.0), -32768, 32767))
-	return _make_wav(pcm)
-
-func _make_artillery_stream() -> AudioStreamWAV:
-	var duration := 1.4
-	var frame_count := int(AUDIO_SAMPLE_RATE * duration)
-	var pcm := PackedByteArray()
-	pcm.resize(frame_count * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	var low_noise := 0.0
-	var mid_noise := 0.0
-	var phase := 0.0
-	for i in range(frame_count):
-		var t := float(i) / float(AUDIO_SAMPLE_RATE)
-		var progress := t / duration
-		var noise := rng.randf_range(-1.0, 1.0)
-		low_noise = lerpf(low_noise, noise, 0.022)
-		mid_noise = lerpf(mid_noise, noise, 0.11)
-		var frequency := lerpf(68.0, 34.0, progress)
-		phase += TAU * frequency / float(AUDIO_SAMPLE_RATE)
-		var tail := exp(-t * 2.4)
-		var impact := noise * exp(-t * 95.0) * 0.22
-		var sample := (sin(phase) * 0.50 + low_noise * 1.0 + mid_noise * 0.16 + impact) * tail * 0.48
-		pcm.encode_s16(i * 2, clampi(roundi(sample * 32767.0), -32768, 32767))
-	return _make_wav(pcm)
-
-func _make_wav(pcm: PackedByteArray) -> AudioStreamWAV:
-	var wav := AudioStreamWAV.new()
-	wav.data = pcm
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = AUDIO_SAMPLE_RATE
-	wav.stereo = false
-	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
-	return wav
 
 ## Проверяет, пролетела ли пуля рядом с головой игрока, и воспроизводит свист
 static func check_bullet_flyby(ray_from: Vector3, ray_to: Vector3, ear_pos: Vector3) -> void:
@@ -132,7 +84,8 @@ func _process(delta: float) -> void:
 
 func _trigger_distant_artillery() -> void:
 	if _artillery_player != null:
-		_artillery_player.pitch_scale = randf_range(0.85, 1.15)
+		_artillery_player.stream = SFX_ARTILLERY[randi() % SFX_ARTILLERY.size()]
+		_artillery_player.pitch_scale = randf_range(0.86, 1.12)
 		_artillery_player.play()
 	var player = get_tree().get_first_node_in_group("player")
 	if player != null and is_instance_valid(player) and "recoil" in player:

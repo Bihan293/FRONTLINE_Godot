@@ -6,9 +6,14 @@ class_name FRONTLINEBotBody
 
 const HITBOX_LAYER_MASK := 1 << 1
 
+## Насколько корпус опускается в приседе и лёжа (совпадает с анимацией скелета).
+const STANCE_DROP := [0.0, 0.34, 0.52]
+
 var visuals: FRONTLINEBotVisuals
 var hitboxes: Array[Area3D] = []
 var self_rids: Array[RID] = []
+
+var _hitbox_base: Dictionary = {}
 
 var _bot: CharacterBody3D
 
@@ -30,6 +35,16 @@ func projectile_rids() -> Array[RID]:
 	if self_rids.is_empty():
 		rebuild_self_rids()
 	return self_rids
+
+## Хитбоксы должны ехать вместе с телом: раньше присевший бот получал пули
+## в стоячую голову, а визуально сидел на корточках.
+func apply_stance(stance: int) -> void:
+	var drop: float = STANCE_DROP[clampi(stance, 0, STANCE_DROP.size() - 1)]
+	for area in hitboxes:
+		if not is_instance_valid(area):
+			continue
+		var base: Vector3 = _hitbox_base.get(area, area.position)
+		area.position = base + Vector3.DOWN * drop
 
 func disable_hitboxes() -> void:
 	for hitbox in hitboxes:
@@ -77,5 +92,6 @@ func _add_hitbox(region: String, local_pos: Vector3, shape: Shape3D) -> void:
 	collision.shape = shape
 	area.add_child(collision)
 	area.position = local_pos
+	_hitbox_base[area] = local_pos
 	visuals.add_child(area)
 	hitboxes.append(area)

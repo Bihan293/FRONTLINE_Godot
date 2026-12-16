@@ -34,6 +34,8 @@ func process(delta: float) -> void:
 	input_vec.x += float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
 	input_vec.y += float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))
 	input_vec = input_vec.limit_length(1.0)
+	# Аналоговый джойстик: наклон стика задаёт скорость, а не только направление.
+	var throttle := clampf(input_vec.length(), 0.0, 1.0)
 
 	var stance := int(_player.get("stance"))
 	if stance == 0 and input_vec.length() > 0.92:
@@ -66,8 +68,10 @@ func process(delta: float) -> void:
 	if float(_player.get("health")) < 35.0:
 		current_speed = minf(current_speed * 0.88, _walk_speed * 0.92)
 
-	var direction := (_player.transform.basis * Vector3(input_vec.x, 0.0, input_vec.y)).normalized()
-	var target_vel := direction * (current_speed * weapon_weight_factor)
+	var direction := Vector3.ZERO
+	if throttle > 0.01:
+		direction = (_player.transform.basis * Vector3(input_vec.x, 0.0, input_vec.y)).normalized()
+	var target_vel := direction * (current_speed * weapon_weight_factor * throttle)
 	var accel := 28.0 if direction.length_squared() > 0.01 else 20.0
 	var velocity: Vector3 = _player.velocity
 	velocity.x = move_toward(velocity.x, target_vel.x, accel * delta * current_speed)

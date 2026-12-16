@@ -71,6 +71,16 @@ func _small_radius() -> float:
 	var sc: float = GameSettings.hud_scale if ("hud_scale" in GameSettings) else 1.0
 	return SMALL_RADIUS * sc
 
+## Прямоугольник, свободный от выреза и системных жестов. Кнопки не должны
+## уезжать под камеру или в нижнюю полосу навигации.
+func _safe_rect() -> Rect2:
+	var screen := Vector2(DisplayServer.screen_get_size())
+	var safe := DisplayServer.get_display_safe_area()
+	if screen.x <= 1.0 or screen.y <= 1.0 or safe.size.x <= 0 or safe.size.y <= 0:
+		return Rect2(Vector2.ZERO, size)
+	var k := Vector2(size.x / screen.x, size.y / screen.y)
+	return Rect2(Vector2(safe.position) * k, Vector2(safe.size) * k)
+
 var _layout_cache: Dictionary = {}
 var _layout_cache_key := ""
 
@@ -158,17 +168,21 @@ func _layout() -> Dictionary:
 		}
 
 	# Применяем пользовательские индивидуальные смещения с защитой от вылета за экран
+	var safe := _safe_rect()
 	for k in base.keys():
 		var offset := GameSettings.get_hud_button_offset(k) if ("get_hud_button_offset" in GameSettings) else Vector2.ZERO
 		var target: Vector2 = base[k] + offset
 		var r: float = _joy_radius() if k == "joy" else (_fire_radius() if k == "fire" else _small_radius())
-		base[k] = Vector2(clampf(target.x, r + 8.0, s.x - r - 8.0), clampf(target.y, r + 8.0, s.y - r - 8.0))
+		base[k] = Vector2(
+			clampf(target.x, safe.position.x + r + 8.0, safe.end.x - r - 8.0),
+			clampf(target.y, safe.position.y + r + 8.0, safe.end.y - r - 8.0)
+		)
 
 	# Переключатель снаряжения: иконка в руке + стрелки влево/вправо (сверху справа).
 	var er := _small_radius() * 0.80
-	base["equip_icon"] = Vector2(s.x - 116.0 * sc, 58.0 * sc + 8.0)
-	base["equip_prev"] = base["equip_icon"] + Vector2(-er * 2.35, 0.0)
-	base["equip_next"] = base["equip_icon"] + Vector2(er * 2.35, 0.0)
+	base["equip_icon"] = Vector2(170.0 * sc, s.y - 330.0 * sc)
+	base["equip_prev"] = base["equip_icon"] + Vector2(-er * 2.15, 0.0)
+	base["equip_next"] = base["equip_icon"] + Vector2(er * 2.15, 0.0)
 
 	# Крестовина управления техникой (появляется только внутри джипа).
 	var vp := Vector2(s.x - 210.0 * sc, s.y - 190.0 * sc)
@@ -216,6 +230,17 @@ func set_drone_mode(enabled: bool) -> void:
 	_drone_mode = enabled
 	queue_redraw()
 
+## Отпускает все кнопки и джойстик. Вызывается при паузе: иначе зажатый
+## огонь остаётся включённым, и после возврата игрок стреляет сам.
+func release_all() -> void:
+	var indices: Array = _button_touches.keys()
+	for index in indices:
+		_touch_up(int(index))
+	_joy_touch = -1
+	_look_touch = -1
+	_set_joy(Vector2.ZERO)
+	reset_aim()
+
 func reset_aim() -> void:
 	if _aim_on:
 		_aim_on = false
@@ -251,18 +276,31 @@ func _touch_down(index: int, pos: Vector2) -> void:
 	var ids := ["fire", "reload", "aim", "crouch", "jump", "grenade", "smoke", "heal", "peek_left", "peek_right", "weapon", "interact", "drone", "equip_prev", "equip_next"]
 	if _drone_mode:
 		ids = ["fire", "crouch", "jump", "drone"]
+	# Раньше fire проверялся первым и с радиусом *1.15, поэтому перезарядка и
+	# присед «под кнопкой огня» не нажимались. Теперь выигрывает ближайший
+	# центр, а допуск — радиус + 8 px, а не раздутая зона поверх соседей.
+	var best_id := ""
+	var best_score := INF
+	var hud_scale: float = GameSettings.hud_scale if ("hud_scale" in GameSettings) else 1.0
 	for id in ids:
 		if id == "interact" and not _interact_visible:
 			continue
 		if id == "drone" and not _drone_visible:
 			continue
 		var radius := _fire_radius() if id == "fire" else _small_radius()
-		if pos.distance_to(l[id]) <= radius * 1.15:
-			_button_touches[index] = id
-			_active[id] = true
-			_press(id)
-			queue_redraw()
-			return
+		var dist := pos.distance_to(l[id])
+		if dist > radius + 8.0 * hud_scale:
+			continue
+		var score := dist - radius
+		if score < best_score:
+			best_score = score
+			best_id = id
+	if best_id != "":
+		_button_touches[index] = best_id
+		_active[best_id] = true
+		_press(best_id)
+		queue_redraw()
+		return
 	if _joy_touch == -1 and pos.distance_to(l.joy) <= _joy_radius() * 1.7:
 		_joy_touch = index
 		_joy_origin = l.joy
@@ -313,11 +351,10 @@ func _touch_drag(index: int, pos: Vector2, relative: Vector2) -> void:
 			d = d.normalized() * jr
 		_set_joy(d / jr)
 	elif index == _look_touch:
-		var normalized_relative := Vector2(
-			relative.x * LOOK_REFERENCE_SIZE.x / maxf(size.x, 1.0),
-			relative.y * LOOK_REFERENCE_SIZE.y / maxf(size.y, 1.0)
-		)
-		look_delta.emit(normalized_relative)
+		# Один коэффициент на обе оси: раньше горизонталь масштабировалась
+		# отдельно, и на 20:9 свайп по диагонали уводил прицел вбок.
+		var look_scale := LOOK_REFERENCE_SIZE.y / maxf(size.y, 1.0)
+		look_delta.emit(relative * look_scale)
 
 func _press(id: String) -> void:
 	match id:

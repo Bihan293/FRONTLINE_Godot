@@ -224,6 +224,8 @@ var mounted_vehicle: Node3D:
 	get: return _vehicles.vehicle
 var _prompt_timer := 0.0
 var mobile_fire := false
+var _coyote_timer := 0.0
+var _jump_buffer_timer := 0.0
 var pause_menu: FRONTLINEPauseMenu:
 	get: return _player_hud.pause_menu if _player_hud != null else null
 
@@ -486,6 +488,13 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		move_and_slide()
 		return
+	var grounded := is_on_floor()
+	_coyote_timer = 0.12 if grounded else maxf(0.0, _coyote_timer - delta)
+	_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
+	if _jump_buffer_timer > 0.0 and _coyote_timer > 0.0 and not _vault.is_vaulting:
+		velocity.y = JUMP_VELOCITY
+		_jump_buffer_timer = 0.0
+		_coyote_timer = 0.0
 	if _vehicles.vehicle != null and not is_instance_valid(_vehicles.vehicle):
 		_vehicles.vehicle = null
 	if _vehicles.is_mounted():
@@ -517,6 +526,7 @@ func _physics_process(delta: float) -> void:
 	COMBAT_AUDIO.listener_valid = true
 
 	_weapons.tick(delta)
+	_combat.tick(delta)
 	throwable_cooldown = maxf(0.0, throwable_cooldown - delta)
 	_shovel.tick(delta)
 	_update_grenade_animation(delta)
@@ -525,9 +535,13 @@ func _physics_process(delta: float) -> void:
 	var scoped_ads := aiming and str(_weapon_data().id) == "kar98k" and aim_blend > 0.85
 	if _player_hud != null:
 		_player_hud.set_scope(scoped_ads)
-		_player_hud.set_crosshair_visible(not is_dead and active_drone == null)
+		# В прицеливании перекрестие уступает место прицельным приспособлениям.
+		_player_hud.set_crosshair_visible(not is_dead and active_drone == null and not aiming)
 	_update_viewmodel_visibility(scoped_ads)
 	_camera_rig.update_fov(delta)
+	# Сначала фиксируем поворот камеры и тела, затем позим оружие/руки:
+	# раньше viewmodel обновлялся до apply_look и отставал на тик.
+	_camera_rig.apply_look(delta)
 	_healing.tick(delta)
 
 	# Визуал оружия обновляется отдельным компонентом.
@@ -572,7 +586,6 @@ func _physics_process(delta: float) -> void:
 		player_body.set_stance(stance)
 		var look_down := clampf((-pitch - 0.22) / 0.45, 0.0, 1.0)
 		player_body.set_look_down(look_down)
-	_camera_rig.apply_look(delta)
 
 ## === Техника и турели (TASK-0012) ===
 
@@ -589,7 +602,7 @@ func _nearest_enterable() -> Node3D:
 	return _vehicles.nearest_enterable()
 
 func _apply_look(delta: float = 0.016) -> void:
-	_camera_rig.apply_look(delta)
+	_camera_rig.apply_look(delta, false)
 
 func add_camera_trauma(amount: float) -> void:
 	_camera_rig.add_trauma(amount)
@@ -606,15 +619,23 @@ func _up_action() -> void:
 	if is_dead or input_locked:
 		return
 	if stance > 0:
+		# Встать из приседа и прыгнуть одним нажатием, если есть потолок.
+		if stance == 1 and test_move(global_transform, Vector3.UP * 0.55):
+			return
 		stance -= 1
+		_jump_buffer_timer = 0.16
 		return
 	if _try_vault():
 		return
-	if is_on_floor():
-		velocity.y = JUMP_VELOCITY
+	# Прыжок буферизуется: тап за пару кадров до приземления не теряется.
+	_jump_buffer_timer = 0.16
 
 func _shoot() -> void:
 	_combat.shoot()
+
+## Буферизованный выстрел: тап во время перезарядки или отката не теряется.
+func _buffer_fire() -> void:
+	_combat.buffer_shot()
 
 func _use_shovel_action(place_soil: bool) -> void:
 	_shovel.use_action(place_soil)

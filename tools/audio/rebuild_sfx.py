@@ -27,6 +27,7 @@ import numpy as np
 SR = 44100
 
 BASE_DIR = "assets/audio"
+SOURCE_DIR = os.path.join(BASE_DIR, "source")
 WEAPON_DIR = os.path.join(BASE_DIR, "weapons")
 
 # weapon id -> (source file, tail seconds, sub-bass Hz, sub-bass gain, variants)
@@ -186,7 +187,8 @@ def build_weapon(name: str, src: str, tail_s: float, sub_hz: float, sub_gain: fl
 
 
 def build_explosion() -> None:
-    source = os.path.join(BASE_DIR, "explosion.wav")
+    # Pristine 0.85 s CC0 source, never overwritten, so reruns are idempotent.
+    source = os.path.join(SOURCE_DIR, "explosion_raw.wav")
     dry, src_sr = read_wav(source)
     dry = resample(dry, src_sr)
     dry = normalize(dry - float(np.mean(dry)), 0.95)
@@ -210,6 +212,85 @@ def build_explosion() -> None:
     print(f"  wrote {BASE_DIR}/explosion.wav ({len(stereo) / SR:.2f}s)")
 
 
+def _lowpass(signal: np.ndarray, alpha: float) -> np.ndarray:
+    out = np.empty_like(signal)
+    acc = 0.0
+    for i, value in enumerate(signal):
+        acc += alpha * (value - acc)
+        out[i] = acc
+    return out
+
+
+def build_distant_artillery() -> None:
+    """Distant front-line artillery: mostly low rumble and a very long tail."""
+    duration = 3.4
+    length = int(duration * SR)
+    t = np.arange(length) / SR
+
+    for index in range(3):
+        rng = np.random.default_rng(7000 + index)
+        noise = rng.normal(0.0, 1.0, length)
+
+        # Slow attack: the wave has travelled kilometers before reaching us.
+        attack = 1.0 - np.exp(-t * 55.0)
+        body_env = np.exp(-t * 1.1) * attack
+        body = _lowpass(noise, 0.012) * body_env * 3.2
+
+        # Sub-bass pressure wave.
+        sweep = 34.0 * (1.0 + 0.5 * np.exp(-t * 6.0))
+        phase = 2.0 * np.pi * np.cumsum(sweep) / SR
+        sub = np.sin(phase) * np.exp(-t * 1.4) * 0.55
+
+        # Diffuse rumble tail, decorrelated per channel.
+        ir_l = make_ir(2.6, rng)
+        ir_r = make_ir(2.6, rng)
+        tail_l = normalize(fft_convolve(body + sub, ir_l)[:length], 1.0)
+        tail_r = normalize(fft_convolve(body + sub, ir_r)[:length], 1.0)
+
+        left = normalize(soft_limit(0.55 * body + 0.8 * tail_l + sub, 1.1), 0.80)
+        right = normalize(soft_limit(0.53 * body + 0.8 * tail_r + sub, 1.1), 0.80)
+        stereo = normalize(np.stack([left, right], axis=1), 0.80)
+
+        path = os.path.join(BASE_DIR, f"artillery_{index + 1:02d}.wav")
+        write_wav(path, stereo)
+        print(f"  wrote {path} ({len(stereo) / SR:.2f}s)")
+
+
+def build_bullet_whiz() -> None:
+    """Supersonic crack plus a short descending whistle."""
+    duration = 0.24
+    length = int(duration * SR)
+    t = np.arange(length) / SR
+    rng = np.random.default_rng(90210)
+
+    noise = rng.normal(0.0, 1.0, length)
+    crack = noise * np.exp(-t * 90.0)
+
+    # Narrow band-pass implemented as difference of two one-pole filters,
+    # swept downwards so it "zips" past the ear.
+    whistle = np.zeros(length)
+    low = 0.0
+    high = 0.0
+    for i in range(length):
+        cutoff = 4200.0 * np.exp(-t[i] * 6.0) + 700.0
+        alpha_hi = min(0.95, 2.0 * np.pi * cutoff / SR)
+        alpha_lo = alpha_hi * 0.25
+        high += alpha_hi * (noise[i] - high)
+        low += alpha_lo * (noise[i] - low)
+        whistle[i] = high - low
+
+    envelope = np.exp(-((t - 0.045) ** 2) / (2.0 * 0.045 ** 2))
+    signal = normalize(0.9 * crack + 0.7 * whistle * envelope, 0.9)
+
+    # Tiny stereo spread: the crack arrives slightly earlier on the left.
+    haas = int(0.0009 * SR)
+    right = np.concatenate([np.zeros(haas), signal[:-haas]])
+    stereo = normalize(np.stack([signal, 0.95 * right], axis=1), 0.9)
+    path = os.path.join(BASE_DIR, "bullet_whiz.wav")
+    write_wav(path, stereo)
+    print(f"  wrote {path} ({len(stereo) / SR:.2f}s)")
+
+
 def main() -> None:
     print("Rebuilding weapon sounds")
     for name, (src, tail_s, sub_hz, sub_gain, variants) in WEAPONS.items():
@@ -217,6 +298,9 @@ def main() -> None:
         build_weapon(name, src, tail_s, sub_hz, sub_gain, variants)
     print("Rebuilding explosion")
     build_explosion()
+    print("Rebuilding ambience")
+    build_distant_artillery()
+    build_bullet_whiz()
     print("Done")
 
 

@@ -421,13 +421,18 @@ var _sector_timer := 0.0
 func _on_bullet_exited() -> void:
 	_active_bullets = maxi(0, _active_bullets - 1)
 
-func spawn_bullet_projectile(start_pos: Vector3, direction: Vector3, speed: float, damage: int, range_m: float, owner_name: String, owner_team: String, owner: Node, damage_to_player := 0) -> bool:
+## Проверка до траты патрона и проигрывания выстрела: при лимите пуль
+## бот не должен «стрелять вхолостую» со звуком и вспышкой.
+func can_spawn_bullet() -> bool:
 	if is_game_over:
 		return false
-	# QA-optimization: счётчик вместо скана группы из ~200 нод на каждый выстрел.
 	var cap := 96 if GameSettings.quality == 0 else MAX_ACTIVE_BULLETS
-	if _active_bullets >= cap:
+	return _active_bullets < cap
+
+func spawn_bullet_projectile(start_pos: Vector3, direction: Vector3, speed: float, damage: int, range_m: float, owner_name: String, owner_team: String, owner: Node, damage_to_player := 0) -> bool:
+	if not can_spawn_bullet():
 		return false
+	# QA-optimization: счётчик вместо скана группы из ~200 нод на каждый выстрел.
 	var bullet = BULLET_PROJECTILE_SCRIPT.new()
 	# QA-sweep: configure() выставляет global_position — только после add_child,
 	# иначе каждый выстрел пишет ERROR "!is_inside_tree()".
