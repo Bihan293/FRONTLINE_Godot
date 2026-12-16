@@ -294,13 +294,18 @@ func _on_player_tactical_deployed(spawn_pos: Vector3, role_name: String, primary
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
 
-	# Плавная кинематографичная анимация спуска камеры в бой к телу бойца (1.7 секунды)
+	# Короткий спуск камеры (0.45 с). Управление и HUD возвращаем сразу, не
+	# запирая игрока на 1.7 с после каждого нажатия «В БОЙ».
+	player.call("set_input_locked", false)
+	var player_hud = player.get("hud")
+	if player_hud is CanvasLayer:
+		(player_hud as CanvasLayer).visible = true
 	var final_pos := player_camera.global_position
 	var final_rot := player_camera.global_rotation
 	var tween := create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(overhead_cam, "global_position", final_pos, 1.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(overhead_cam, "global_rotation", final_rot, 1.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(overhead_cam, "global_position", final_pos, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(overhead_cam, "global_rotation", final_rot, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tween.chain().tween_callback(func():
 		if is_instance_valid(overhead_cam):
 			overhead_cam.queue_free()
@@ -308,10 +313,6 @@ func _on_player_tactical_deployed(spawn_pos: Vector3, role_name: String, primary
 			var pc := player.get("camera") as Camera3D
 			if pc != null:
 				pc.current = true
-			player.call("set_input_locked", false)
-			var ph = player.get("hud")
-			if ph is CanvasLayer:
-				(ph as CanvasLayer).visible = true
 			if not OS.has_feature("mobile"):
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	)

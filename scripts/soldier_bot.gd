@@ -444,6 +444,8 @@ func get_projectile_rids() -> Array[RID]:
 
 ## Тактическое поведение в бою (Dummy War Tactical Firefight)
 func _combat_behavior(delta: float) -> void:
+	if current_target == null or not is_instance_valid(current_target):
+		return
 	var tpos := current_target.global_position
 	var to := tpos - global_position
 	var dist := to.length()
@@ -669,17 +671,16 @@ func receive_hit(damage: int, attacker_pos: Vector3, region: String = "chest", a
 	if _perception != null:
 		_perception.notify_damage(attacker_pos)
 	if current_target != null and _perception != null:
+		# Удар в спину/сбоку разворачивает бойца к новому стрелку. Цель не
+		# обнуляем здесь: модуль восприятия сам переключится на видимого
+		# противника при следующем скане, а старую дуэль не бросаем вслепую.
 		var to_att := attacker_pos - global_position
 		to_att.y = 0.0
 		var fwd := -global_transform.basis.z
 		fwd.y = 0.0
 		if to_att.length_squared() > 0.01 and fwd.length_squared() > 0.01 and fwd.normalized().dot(to_att.normalized()) < 0.35:
-			current_target = null
-			_last_target_id = 0
-			_perception.target = null
-			_perception.target_visible = false
-			_perception.last_seen_age = TUNING.TARGET_MEMORY
-	if current_target == null:
+			rotation.y = atan2(-to_att.x, -to_att.z)
+	elif current_target == null:
 		var to := attacker_pos - global_position
 		rotation.y = atan2(-to.x, -to.z)
 
