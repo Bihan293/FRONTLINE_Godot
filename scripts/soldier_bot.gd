@@ -474,9 +474,8 @@ func _combat_behavior(delta: float) -> void:
 
 	# Задержка наведения (Aim Acquisition): бот не стреляет мгновенно при первом обнаружении
 	if target_acquisition_timer > 0.0:
+		# Время наведения тикает, но боец не встаёт столбом: маневр продолжается.
 		target_acquisition_timer -= delta
-		velocity.x = lerpf(velocity.x, 0.0, delta * 6.0)
-		velocity.z = lerpf(velocity.z, 0.0, delta * 6.0)
 		return
 
 	# Дистанция боя зависит от оружия: снайпер держится позади, ППШ лезет в ближний бой.

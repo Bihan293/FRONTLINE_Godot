@@ -5,7 +5,11 @@ const BLOCK_RIG_BUILDER = preload("res://scripts/block_rig_builder.gd")
 const TACTICAL_GEAR = preload("res://scripts/tactical_gear.gd")
 const IRON_SCENE := "res://assets/models/soldiers/FRONTLINE_German_Grey_Block_Soldier.glb"
 const RED_SCENE := "res://assets/models/soldiers/FRONTLINE_Soviet_Khaki_Block_Soldier.glb"
-const SFX_SHOT = preload("res://assets/audio/shot.wav")
+const SFX_SHOTS: Array[AudioStreamWAV] = [
+    preload("res://assets/audio/weapons/ak47_01.wav"),
+    preload("res://assets/audio/weapons/ak47_02.wav"),
+    preload("res://assets/audio/weapons/ak47_03.wav"),
+]
 const WEAPON_MESHES = preload("res://scripts/weapon_meshes.gd")
 const HIT_EFFECTS = preload("res://scripts/hit_effects.gd")
 
@@ -296,8 +300,8 @@ func _emissive(color: Color) -> StandardMaterial3D:
 
 func _build_audio() -> void:
     _sfx = AudioStreamPlayer3D.new()
-    _sfx.stream = SFX_SHOT
-    _sfx.volume_db = -13.0
+    _sfx.stream = SFX_SHOTS[0]
+    _sfx.volume_db = -10.0
     _sfx.max_distance = 70.0
     _sfx.unit_size = 12.0
     _gun_pivot.add_child(_sfx)
@@ -416,7 +420,8 @@ func _fire() -> void:
         _proc.set_firing(true)
         _firing_time = 0.12
     if _sfx != null:
-        _sfx.pitch_scale = randf_range(0.92, 1.05)
+        _sfx.stream = SFX_SHOTS[randi() % SFX_SHOTS.size()]
+        _sfx.pitch_scale = randf_range(0.94, 1.04)
         _sfx.play()
     var casing_pos := global_position + Vector3(0, 1.25, 0)
     var eject_dir := global_transform.basis.x * 2.0 + Vector3.UP * 1.4 - global_transform.basis.z * 0.3

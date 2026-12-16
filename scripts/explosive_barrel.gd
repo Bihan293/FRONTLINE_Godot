@@ -280,8 +280,8 @@ func _spawn_explosion_visuals(pos: Vector3) -> void:
 	# Вспышка света
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.72, 0.3)
-	light.light_energy = 14.0
-	light.omni_range = 28.0
+	light.light_energy = 8.0
+	light.omni_range = 14.0
 	fire.add_child(light)
 
 	# Частицы взрыва и осколков бочки

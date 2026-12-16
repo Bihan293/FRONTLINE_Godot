@@ -325,6 +325,35 @@ def build_drone_buzz() -> None:
     print(f"  wrote {path} ({len(stereo) / SR:.2f}s)")
 
 
+def build_smoke_hiss() -> None:
+    """Smoke canister: sharp pop, then a sizzling filtered hiss with slow decay."""
+    duration = 1.6
+    length = int(duration * SR)
+    t = np.arange(length) / SR
+    rng = np.random.default_rng(8080)
+    noise = rng.normal(0.0, 1.0, length)
+    # High-passed noise (difference of one-pole filters) for the "ssss" hiss.
+    low = _lowpass(noise, 0.10)
+    mid = _lowpass(noise, 0.35)
+    hiss = (noise - low) * 0.5 + (mid - low) * 0.6
+    attack = 1.0 - np.exp(-t * 28.0)
+    env = attack * (0.35 + 0.65 * np.exp(-t * 1.6))
+    # Crackle: sparse pops during first 0.5 s.
+    crackle = np.zeros(length)
+    pop_count = 46
+    for _ in range(pop_count):
+        idx = int(rng.uniform(0.02, 0.55) * SR)
+        if idx < length - 200:
+            pop = rng.uniform(0.3, 1.0)
+            decay = np.exp(-np.arange(200) / 18.0)
+            crackle[idx : idx + 200] += rng.normal(0.0, 1.0, 200) * decay * pop
+    pop_at_start = np.exp(-t * 60.0) * rng.normal(0.0, 1.0, length) * 0.9
+    mono = normalize(soft_limit((hiss + crackle * 0.8) * env + pop_at_start, 1.0), 0.70)
+    fade = int(0.05 * SR)
+    mono[-fade:] *= np.linspace(1.0, 0.0, fade)
+    write_wav(os.path.join(BASE_DIR, "smoke_hiss.wav"), mono)
+
+
 def main() -> None:
     print("Rebuilding weapon sounds")
     for name, (src, tail_s, sub_hz, sub_gain, variants) in WEAPONS.items():
@@ -337,6 +366,8 @@ def main() -> None:
     build_bullet_whiz()
     print("Rebuilding drone buzz")
     build_drone_buzz()
+    print("Rebuilding smoke hiss")
+    build_smoke_hiss()
     print("Done")
 
 

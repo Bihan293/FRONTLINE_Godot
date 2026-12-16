@@ -328,8 +328,8 @@ static func spawn_explosion(parent: Node, pos: Vector3, power := 1.0) -> void:
 	# 5) Вспышка света.
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.70, 0.30)
-	light.light_energy = 10.0 * power
-	light.omni_range = 16.0 * power
+	light.light_energy = 6.0 * power
+	light.omni_range = 10.0 * power
 	light.position = pos + Vector3.UP * 0.8
 	parent.add_child(light)
 	var light_tw := light.create_tween()

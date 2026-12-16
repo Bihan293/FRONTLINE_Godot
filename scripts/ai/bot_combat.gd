@@ -139,8 +139,11 @@ func _fire_single_shot(bot: CharacterBody3D) -> void:
 	base_spread += minf(float(burst_count) * 0.009, 0.048)
 	base_spread += float(bot.get("suppression")) * 0.062
 	var velocity: Vector3 = bot.velocity
-	if Vector2(velocity.x, velocity.z).length() > 0.4:
+	var speed_now := Vector2(velocity.x, velocity.z).length()
+	if speed_now > 0.4:
 		base_spread += 0.028
+	if speed_now > 4.8:
+		base_spread += 0.030
 	if int(bot.get("stance")) == 1:
 		base_spread *= 0.78
 	var spread := base_spread * _spread_mult

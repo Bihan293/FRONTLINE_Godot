@@ -155,6 +155,14 @@ func _scan() -> void:
 			best_dist = nearest_dist[i]
 		break
 
+	# Гистерезис: не дёргаемся на каждого нового ближайшего врага, если
+	# текущая цель видна и новая не сильно ближе (иначе бот замирает на
+	# каждой смене цели в толпе).
+	if best != null and target != null and is_instance_valid(target) and best != target and target_visible and not _actor_is_dead(target):
+		var current_dist := _owner.global_position.distance_to(target.global_position)
+		if best_dist > current_dist * 0.65:
+			best = target
+			best_dist = current_dist
 	if best != null:
 		if best != target:
 			target = best
