@@ -49,7 +49,38 @@ func _ready() -> void:
 	_map_back_button.pressed.connect(_show_main)
 	_settings_back_button.pressed.connect(_show_main)
 	_play_on_map_button.pressed.connect(_launch_map_tactical)
+	_add_quick_battle_button()
 	_show_main()
+
+## Один тап до боя: пропускает выбор карты и тактический деплой.
+func _add_quick_battle_button() -> void:
+	if _play_button == null or _play_button.get_parent() == null:
+		return
+	var quick := Button.new()
+	quick.name = "QuickBattleButton"
+	quick.text = "БЫСТРЫЙ БОЙ  //  СРАЗУ В БОЙ"
+	quick.custom_minimum_size = Vector2(0, 58)
+	quick.add_theme_font_size_override("font_size", 20)
+	quick.pressed.connect(_quick_battle)
+	var parent := _play_button.get_parent()
+	parent.add_child(quick)
+	parent.move_child(quick, _play_button.get_index() + 1)
+
+func _quick_battle() -> void:
+	var map_to_play := MatchState.map_name
+	if map_to_play == "POLYGON" or not MatchState.VALID_MAPS.has(map_to_play):
+		map_to_play = MatchState.DEFAULT_MAP
+	MatchState.configure(
+		map_to_play,
+		MatchState.mode,
+		MatchState.player_team,
+		MatchState.player_role,
+		MatchState.squad_size,
+		MatchState.difficulty
+	)
+	MatchState.skip_deploy_screen = true
+	MatchState.request_deploy_screen(false, false)
+	get_tree().change_scene_to_file("res://scenes/Battlefield.tscn")
 
 func _show_main() -> void:
 	_header.text = "FRONTLINE     /     MAIN MENU"

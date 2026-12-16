@@ -47,14 +47,39 @@ func setup(parent: Node) -> void:
 func _apply_mobile_layout() -> void:
 	if not (OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()):
 		return
-	ammo_label.offset_left = -560.0
-	ammo_label.offset_right = -170.0
-	ammo_label.offset_top = -68.0
-	ammo_label.offset_bottom = -34.0
-	equip_label.offset_left = -660.0
-	equip_label.offset_right = -170.0
-	equip_label.offset_top = -102.0
-	equip_label.offset_bottom = -72.0
+	# Безопасная зона: на вырезе и жестовой полосе верхние/нижние элементы
+	# уезжали под системный UI. Считаем отступы в координатах вьюпорта.
+	var top_inset := 0.0
+	var right_inset := 0.0
+	var bottom_inset := 0.0
+	var screen := Vector2(DisplayServer.screen_get_size())
+	var safe := DisplayServer.get_display_safe_area()
+	var view := get_viewport().get_visible_rect().size
+	if screen.x > 1.0 and screen.y > 1.0 and safe.size.x > 0 and safe.size.y > 0:
+		var k := Vector2(view.x / screen.x, view.y / screen.y)
+		top_inset = safe.position.y * k.y
+		right_inset = (screen.x - safe.end.x) * k.x
+		bottom_inset = (screen.y - safe.end.y) * k.y
+	_pause_button.offset_top = 16.0 + top_inset
+	_pause_button.offset_bottom = 56.0 + top_inset
+
+	# Патроны и снаряжение — по центру снизу, вне круга огня и большого пальца.
+	ammo_label.anchor_left = 0.5
+	ammo_label.anchor_right = 0.5
+	ammo_label.offset_left = -80.0
+	ammo_label.offset_right = 80.0
+	ammo_label.offset_top = -70.0 - bottom_inset
+	ammo_label.offset_bottom = -36.0 - bottom_inset
+	equip_label.anchor_left = 0.5
+	equip_label.anchor_right = 0.5
+	equip_label.offset_left = -190.0
+	equip_label.offset_right = 190.0
+	equip_label.offset_top = -104.0 - bottom_inset
+	equip_label.offset_bottom = -76.0 - bottom_inset
+
+	# Телеметрия бодикамеры на телефоне — декоративный шум поверх прицела.
+	if bodycam_osd_label != null:
+		bodycam_osd_label.get_parent().visible = false
 
 func _on_deploy_pressed() -> void:
 	hide_death()
@@ -176,16 +201,4 @@ func _build_pause_menu(parent: Node) -> void:
 	pause_menu = PAUSE_MENU_SCENE.instantiate() as FRONTLINEPauseMenu
 	parent.add_child(pause_menu)
 	pause_menu.resumed.connect(func(): pause_resumed.emit())
-
-	var pause_btn := Button.new()
-	pause_btn.text = "II"
-	pause_btn.anchor_left = 1.0
-	pause_btn.anchor_right = 1.0
-	pause_btn.offset_left = -108.0
-	pause_btn.offset_right = -20.0
-	pause_btn.offset_top = 16.0
-	pause_btn.offset_bottom = 56.0
-	pause_btn.add_theme_font_size_override("font_size", 18)
-	pause_btn.pressed.connect(open_pause)
-	add_child(pause_btn)
 

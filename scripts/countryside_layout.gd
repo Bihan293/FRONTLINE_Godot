@@ -223,15 +223,10 @@ static func _add_box_batch(parent: Node3D, node_name: String, boxes: Array[Dicti
 		_append_box_faces(tool, collision_faces, center, size, color, with_collision and solid)
 	var mesh := tool.commit()
 	if mesh != null:
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color.WHITE
-		material.vertex_color_use_as_albedo = true
-		material.vertex_color_is_srgb = true
-		material.roughness = 0.94
 		var instance := MeshInstance3D.new()
 		instance.name = node_name
 		instance.mesh = mesh
-		instance.material_override = material
+		instance.material_override = FRONTLINEWorldSurface.vertex_batch_material()
 		if not cast_shadows:
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(instance)
@@ -262,20 +257,13 @@ static func _append_box_faces(tool: SurfaceTool, collision_faces: PackedVector3A
 	_add_quad(tool, collision_faces, Vector3(x1, y0, z0), Vector3(x0, y0, z0), Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3.FORWARD, color, with_collision)
 
 static func _add_quad(tool: SurfaceTool, collision_faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, color: Color, with_collision: bool) -> void:
+	var uvs := FRONTLINEWorldSurface.quad_uv(a, b, d)
+	var cols := FRONTLINEWorldSurface.quad_colors(a, b, c, d, normal, color)
 	tool.set_normal(normal)
-	tool.set_color(color)
-	tool.set_uv(Vector2(0.0, 0.0))
-	tool.add_vertex(a)
-	tool.set_uv(Vector2(1.0, 0.0))
-	tool.add_vertex(b)
-	tool.set_uv(Vector2(1.0, 1.0))
-	tool.add_vertex(c)
-	tool.set_uv(Vector2(0.0, 0.0))
-	tool.add_vertex(a)
-	tool.set_uv(Vector2(1.0, 1.0))
-	tool.add_vertex(c)
-	tool.set_uv(Vector2(0.0, 1.0))
-	tool.add_vertex(d)
+	for index in [0, 1, 2, 0, 2, 3]:
+		tool.set_color(cols[index])
+		tool.set_uv(uvs[index])
+		tool.add_vertex([a, b, c, a, c, d][index])
 	if with_collision:
 		collision_faces.append_array([a, b, c, a, c, d])
 
@@ -658,7 +646,7 @@ static func _add_grass(parent: Node3D, rolling: FastNoiseLite, detail: FastNoise
 	var requested_count := 2300 if detailed else 720
 	var blade_mesh := _make_grass_mesh()
 	var grass := _new_multimesh(parent, "MeadowGrass", blade_mesh, Color(0.39, 0.43, 0.25))
-	(grass.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	(grass.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_BACK
 	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	grass.custom_aabb = AABB(Vector3(-106.0, -1.0, -82.0), Vector3(212.0, 12.0, 164.0))
 	var transforms: Array[Transform3D] = []

@@ -115,7 +115,7 @@ func handle(event: InputEvent) -> void:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		else:
-			_player.call("_shoot")
+			_player.call("_buffer_fire")
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 		if bool(_player.get("is_shovel_equipped")):
 			_player.call("_use_shovel_action", true)
@@ -191,6 +191,7 @@ func _on_look_delta(delta: Vector2) -> void:
 func _on_fire_changed(pressed: bool) -> void:
 	_player.set("mobile_fire", pressed)
 	if pressed:
+		_player.call("_buffer_fire")
 		_player.call("_cancel_healing")
 		var drone = _player.get("_drone")
 		if drone != null:

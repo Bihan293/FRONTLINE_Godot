@@ -18,9 +18,36 @@ const HITBOX_LAYER_MASK := 1 << 1
 const RAY_COLLISION_MASK := WORLD_LAYER_MASK | HITBOX_LAYER_MASK
 
 var _player: CharacterBody3D
+var _fire_buffer := 0.0
 
 func setup(player: CharacterBody3D) -> void:
 	_player = player
+
+## Нажатие, которое пришлось на перезарядку/откат, не выбрасывается:
+## 0.12 с помним о нём и выстреливаем, как только оружие готово.
+func buffer_shot() -> void:
+	var weapons = _player.get("_weapons")
+	if weapons == null:
+		return
+	if weapons.is_reloading:
+		if weapons.ammo > 0:
+			weapons.cancel_reload()
+			weapons.fire_cooldown = maxf(weapons.fire_cooldown, 0.18)
+		_fire_buffer = 0.12
+		return
+	if weapons.fire_cooldown > 0.0:
+		_fire_buffer = 0.12
+		return
+	shoot()
+
+func tick(delta: float) -> void:
+	if _fire_buffer <= 0.0:
+		return
+	_fire_buffer -= delta
+	if _fire_buffer > 0.0:
+		return
+	_fire_buffer = 0.0
+	shoot()
 
 func shoot() -> void:
 	var weapons = _player.get("_weapons")
@@ -140,6 +167,17 @@ func shoot() -> void:
 		spread += 0.012
 	var weapon_muzzle: Node3D = _player.get("weapon_muzzle")
 	var bullet_origin := weapon_muzzle.global_position if is_instance_valid(weapon_muzzle) else camera.global_position
+	# QA-fix: ствол может торчать в стену или в дверной косяк. Раньше пуля
+	# спавнилась внутри геометрии и уходила в стену/назад. Если линия
+	# камера->мушна перекрыта, стреляем из камеры, а не из ствола.
+	if is_instance_valid(weapon_muzzle):
+		var clearance := PhysicsRayQueryParameters3D.create(camera.global_position, weapon_muzzle.global_position)
+		clearance.collision_mask = RAY_COLLISION_MASK
+		clearance.exclude = [_player.get_rid()]
+		clearance.collide_with_areas = false
+		var blocked := camera.get_world_3d().direct_space_state.intersect_ray(clearance)
+		if not blocked.is_empty():
+			bullet_origin = camera.global_position + pre_recoil_dir * 0.25
 	# The camera ray selects the point the player is aiming at; it never applies
 	# damage. The actual round travels from the muzzle to that point and collides
 	# along its own path, preserving the visible muzzle-to-sight parallax.
@@ -160,6 +198,11 @@ func shoot() -> void:
 			player_team,
 			_player
 		)
+	# QA-fix: выстрел игрока теперь слышен ботакам так же, как выстрел бота.
+	# Раньше слух работал только в одну сторону, и враги реагировали лишь на зрение.
+	var world := _player.get_parent()
+	if world != null and world.has_method("report_gunshot"):
+		world.call("report_gunshot", bullet_origin, player_team)
 
 func reload() -> void:
 	var shovel = _player.get("_shovel")
@@ -189,9 +232,16 @@ func on_projectile_hit(actor: Node, damage_applied: int, was_alive: bool, _regio
 	var hud = _player.get("_player_hud")
 	if hud != null:
 		hud.call("flash_hit")
-	if was_alive and actor.is_in_group("damageable_actor") and "health" in actor and float(actor.get("health")) <= 0.0:
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(14, 0.35)
+	# Бот выходит из damageable_actor в receive_hit, поэтому старую проверку
+	# группы килл-подтверждение пропускало почти всегда.
+	var killable_actor: bool = ("team_name" in actor) or actor.is_in_group("player")
+	if was_alive and killable_actor and "health" in actor and float(actor.get("health")) <= 0.0:
 		# QA-fix TASK-0022: вместо «pew»-джингла — глухой звук попадания.
 		_player.call("_play_sfx", _player.get("sfx_kill"), SFX_HIT_FLESH, -6.0, randf_range(0.72, 0.82))
+		if OS.has_feature("mobile"):
+			Input.vibrate_handheld(65, 0.7)
 		if world != null and world.has_method("add_kill"):
 			world.call("add_kill")
 

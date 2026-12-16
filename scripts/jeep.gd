@@ -356,6 +356,7 @@ func try_fire(player: Node3D) -> bool:
 		bullet.configure(origin, direction, TURRET_BULLET_SPEED, TURRET_DAMAGE, TURRET_RANGE, "Player", player_team, player)
 	if _turret_audio != null:
 		_turret_audio.global_position = origin
+		_turret_audio.stream = WEAPON_SOUND.get_shot("ppsh41")
 		_turret_audio.pitch_scale = 0.92 + randf_range(-0.03, 0.03)
 		_turret_audio.play()
 	if _turret_flash != null:

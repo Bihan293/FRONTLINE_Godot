@@ -197,6 +197,12 @@ func _ignite() -> void:
 	is_burning = true
 	_fuse_timer = randf_range(0.9, 1.4)
 
+	# Свой экземпляр материала на горящую бочку: раньше пульсация писала в
+	# общий статический материал, и все бочки на карте начинали светиться.
+	if _barrel_mesh != null:
+		var burning_mat: StandardMaterial3D = _get_baked_barrel_material().duplicate()
+		_barrel_mesh.material_override = burning_mat
+
 	# Факел пламени из пробоины
 	_fire_particles = CPUParticles3D.new()
 	var flame_mesh := SphereMesh.new()
@@ -274,8 +280,8 @@ func _spawn_explosion_visuals(pos: Vector3) -> void:
 	# Вспышка света
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.72, 0.3)
-	light.light_energy = 14.0
-	light.omni_range = 28.0
+	light.light_energy = 8.0
+	light.omni_range = 14.0
 	fire.add_child(light)
 
 	# Частицы взрыва и осколков бочки

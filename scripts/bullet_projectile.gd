@@ -78,7 +78,6 @@ func _physics_process(delta: float) -> void:
 	if distance_travelled >= max_distance:
 		queue_free()
 		return
-	_face_velocity()
 
 static var _shared_mesh: BoxMesh = null
 static var _mat_cache: Dictionary = {}
@@ -141,7 +140,7 @@ func _face_velocity() -> void:
 	var up := Vector3.FORWARD if absf(velocity.normalized().dot(Vector3.UP)) > 0.98 else Vector3.UP
 	look_at(global_position + velocity.normalized(), up)
 
-func _resolve_impact(hit: Dictionary, direction: Vector3) -> void:
+func _resolve_impact(hit: Dictionary, direction: Vector3) -> bool:
 	var collider = hit.get("collider")
 	var position: Vector3 = hit.get("position", global_position)
 	var normal: Vector3 = hit.get("normal", -direction)
@@ -156,25 +155,34 @@ func _resolve_impact(hit: Dictionary, direction: Vector3) -> void:
 			actor = collider
 	if actor is Node and actor.has_method("receive_hit"):
 		_apply_actor_hit(actor, collider, position, direction)
-	else:
-		var world := get_parent()
-		if world != null:
-			HIT_EFFECTS.spawn_bullet_hole(world, position, normal)
-			COMBAT_AUDIO.play_surface_impact(world, position, normal, "ground")
+		return true
+	var world := get_parent()
+	if world != null:
+		HIT_EFFECTS.spawn_bullet_hole(world, position, normal)
+		COMBAT_AUDIO.play_surface_impact(world, position, normal, "ground")
+	return true
 
-func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, direction: Vector3) -> void:
+func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, direction: Vector3) -> bool:
 	if actor == shooter or not is_instance_valid(actor):
-		return
+		return true
 	var region := "chest"
 	if collider is Node and collider.has_meta("region"):
 		region = str(collider.get_meta("region"))
+	elif actor is Node3D and (actor.is_in_group("player") or actor.has_method("get_projectile_rids")):
+		# Игрок и капсула бота (origin у ног): регион считаем по высоте попадания.
+		# Тестовые/прочие цели без Origin-у-ног по умолчанию получают грудь.
+		var local_y: float = position.y - (actor as Node3D).global_position.y
+		if local_y > 1.55:
+			region = "head"
+		elif local_y < 0.85:
+			region = "leg"
 	var target_team := ""
 	if "team_name" in actor:
 		target_team = str(actor.get("team_name"))
 	elif actor.is_in_group("player"):
 		target_team = MatchState.player_team
 	if target_team != "" and target_team == shooter_team:
-		return
+		return true
 
 	var damage := player_damage if player_damage > 0 and actor.is_in_group("player") else base_damage
 	match region:
@@ -189,7 +197,7 @@ func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, directio
 	if result is int or result is float:
 		applied = int(result)
 	if applied <= 0:
-		return
+		return true
 	var world := get_parent()
 	if is_instance_valid(actor) and (actor.is_in_group("explosive_barrels") or actor.is_in_group("metal_targets")):
 		COMBAT_AUDIO.play_surface_impact(world, position, -direction, "metal")
@@ -198,4 +206,5 @@ func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, directio
 		HIT_EFFECTS.spawn_directional_blood(actor, position, direction, region == "head", world)
 	if is_instance_valid(shooter) and shooter.has_method("on_projectile_hit"):
 		shooter.call("on_projectile_hit", actor, applied, was_alive, region)
+	return true
 

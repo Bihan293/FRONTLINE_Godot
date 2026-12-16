@@ -36,6 +36,8 @@ func receive_hit(damage: int, attacker_pos: Vector3, region: String = "chest", a
 	_player.set("recoil", recoil)
 
 	_player.call("_refresh_health")
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(40 if health > 0.0 else 90, 0.55)
 	if health <= 0.0:
 		die(attacker_name, attacker_pos, region)
 
@@ -168,13 +170,14 @@ func respawn() -> void:
 		if controls.has_method("set_drone_mode"):
 			controls.call("set_drone_mode", false)
 	_player.set("stance", 0)
-	_player.set("lean_amount", 0.0)
 	_player.position = respawn_position
-	if camera != null:
-		camera.position = Vector3(0, 1.80, -0.10)
-		camera.rotation = Vector3.ZERO
+	# Камерой владеет rig: прямые записи в camera.position/rotation ломали
+	# высоту глаз, bob и наклон, а сброс yaw без cam_yaw давал «хлыст» вьюги.
 	_player.set("pitch", 0.0)
 	_player.set("yaw", 0.0)
+	var rig = _player.get("_camera_rig")
+	if rig != null and rig.has_method("reset"):
+		rig.call("reset")
 	_player.set("weapon_mesh_visible", true)
 	_player.set("weapon_action_offset", Vector3.ZERO)
 	_player.call("_clear_action_hands")

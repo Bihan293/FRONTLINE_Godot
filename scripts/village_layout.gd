@@ -441,15 +441,10 @@ static func _add_asset_batch(parent: Node3D, node_name: String, boxes: Array[Dic
 		_append_asset_box(surface, collision_faces, box.pos, box.size, box.color, with_collision and bool(box.get("solid", true)))
 	var mesh := surface.commit()
 	if mesh != null:
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color.WHITE
-		material.vertex_color_use_as_albedo = true
-		material.vertex_color_is_srgb = true
-		material.roughness = 0.94
 		var instance := MeshInstance3D.new()
 		instance.name = node_name
 		instance.mesh = mesh
-		instance.material_override = material
+		instance.material_override = FRONTLINEWorldSurface.vertex_batch_material()
 		if not cast_shadows:
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(instance)
@@ -480,20 +475,13 @@ static func _append_asset_box(surface: SurfaceTool, collision_faces: PackedVecto
 	_add_asset_quad(surface, collision_faces, Vector3(x1, y0, z0), Vector3(x0, y0, z0), Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3.FORWARD, color, collidable)
 
 static func _add_asset_quad(surface: SurfaceTool, collision_faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, color: Color, collidable: bool) -> void:
+	var uvs := FRONTLINEWorldSurface.quad_uv(a, b, d)
+	var cols := FRONTLINEWorldSurface.quad_colors(a, b, c, d, normal, color)
 	surface.set_normal(normal)
-	surface.set_color(color)
-	surface.set_uv(Vector2(0.0, 0.0))
-	surface.add_vertex(a)
-	surface.set_uv(Vector2(1.0, 0.0))
-	surface.add_vertex(b)
-	surface.set_uv(Vector2(1.0, 1.0))
-	surface.add_vertex(c)
-	surface.set_uv(Vector2(0.0, 0.0))
-	surface.add_vertex(a)
-	surface.set_uv(Vector2(1.0, 1.0))
-	surface.add_vertex(c)
-	surface.set_uv(Vector2(0.0, 1.0))
-	surface.add_vertex(d)
+	for index in [0, 1, 2, 0, 2, 3]:
+		surface.set_color(cols[index])
+		surface.set_uv(uvs[index])
+		surface.add_vertex([a, b, c, a, c, d][index])
 	if collidable:
 		collision_faces.append_array([a, b, c, a, c, d])
 

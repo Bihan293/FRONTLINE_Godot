@@ -21,6 +21,8 @@ var _is_open := false
 var _sliders: Array[HSlider] = []
 
 func _ready() -> void:
+	# Android back не должен выкидывать из матча: обрабатываем его сами.
+	get_tree().auto_accept_quit = false
 	_continue_button.pressed.connect(close)
 	_settings_button.pressed.connect(_show_settings)
 	_menu_button.pressed.connect(_return_to_menu)
@@ -122,6 +124,14 @@ func open() -> void:
 	_is_open = true
 	visible = true
 	_show_main()
+	# Пауза останавливает ввод мобильных кнопок до события отпускания:
+	# без принудительного release_all зажатый огонь оставался включённым.
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null:
+		var controls = player.get("mobile_controls")
+		if controls != null and controls.has_method("release_all"):
+			controls.call("release_all")
+		player.set("mobile_fire", false)
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -145,6 +155,19 @@ func _return_to_menu() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	if not is_node_ready():
+		return
+	if _is_open:
+		if _settings_box.visible:
+			_show_main()
+		else:
+			close()
+	elif not get_tree().paused:
+		open()
 
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:

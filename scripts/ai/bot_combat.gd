@@ -8,29 +8,33 @@ const HIT_EFFECTS = preload("res://scripts/hit_effects.gd")
 const BULLET_PROJECTILE_SCRIPT = preload("res://scripts/bullet_projectile.gd")
 const AMBIENCE = preload("res://scripts/battlefield_ambience.gd")
 const ROCKET_SCRIPT = preload("res://scripts/rocket_projectile.gd")
+const CATALOG = preload("res://scripts/weapons/weapon_catalog.gd")
 
-const MAG_SIZE := 30
-const WEAPON_IDS := ["ak47", "mp40", "mosin", "m1911", "shotgun", "ppsh41", "kar98k", "panzerfaust"]
-const BULLET_SPEEDS := [715.0, 380.0, 865.0, 253.0, 400.0, 488.0, 760.0, 48.0]
-
-var ammo := MAG_SIZE
+var ammo := 30
 var is_reloading := false
 var reload_timer := 0.0
 var burst_count := 0
 var fire_cooldown := 0.0
 
 var _weapon_index := 0
+var _def: FRONTLINEWeaponDef
+var _mag_size := 30
 var _bot_role := "ASSAULT"
 var _spread_mult := 1.0
 var _reaction_mult := 1.0
 var _fire_query := PhysicsRayQueryParameters3D.new()
 
 func setup(weapon_index: int, bot_role: String, spread_mult: float, reaction_mult: float) -> void:
-	_weapon_index = clampi(weapon_index, 0, WEAPON_IDS.size() - 1)
+	_weapon_index = clampi(weapon_index, 0, CATALOG.count() - 1)
+	# Единый каталог оружия: раньше у ботов был зашит магазин на 30 патронов,
+	# и мозин/кара98 выпускали 30 патронов до перезарядки.
+	_def = CATALOG.get_def(_weapon_index)
+	_mag_size = maxi(1, _def.magazine)
+	ammo = _mag_size
 	_bot_role = bot_role
 	_spread_mult = spread_mult
 	_reaction_mult = reaction_mult
-	_fire_query.collision_mask = 1 | 2
+	_fire_query.collision_mask = 1 | 2 | 4
 	_fire_query.collide_with_areas = true
 	_fire_query.collide_with_bodies = true
 	fire_cooldown = randf_range(0.4, 1.2) * reaction_mult
@@ -41,14 +45,14 @@ func tick(delta: float) -> void:
 		return
 	reload_timer -= delta
 	if reload_timer <= 0.0:
-		ammo = MAG_SIZE
+		ammo = _mag_size
 		is_reloading = false
 
 func start_reload(bot: CharacterBody3D) -> void:
 	if is_reloading:
 		return
 	is_reloading = true
-	reload_timer = 2.4
+	reload_timer = maxf(0.6, float(_def.reload_time)) if _def != null else 2.4
 	bot.set("stance", 1)
 	var red := str(bot.get("team_name")).contains("RED")
 	bot.call("_shout", "ПЕРЕЗАРЯДКА!" if red else "LADE NACH!", Color(0.3, 0.8, 1.0))
@@ -59,11 +63,24 @@ func start_reload(bot: CharacterBody3D) -> void:
 func try_fire(bot: CharacterBody3D, can_see: bool) -> void:
 	if is_reloading or fire_cooldown > 0.0 or not can_see:
 		return
+	# Не стреляем «из-за спины»: тело должно успеть довернуться к цели.
+	var target = bot.get("current_target")
+	if target is Node3D:
+		var to_target: Vector3 = (target as Node3D).global_position - bot.global_position
+		to_target.y = 0.0
+		var forward := -bot.global_transform.basis.z
+		forward.y = 0.0
+		if to_target.length() > 1.0 and forward.length_squared() > 0.01 and forward.normalized().dot(to_target.normalized()) < 0.94:
+			return
 	if ammo <= 0:
 		start_reload(bot)
 		return
 	if not _muzzle_clear(bot):
 		fire_cooldown = 0.20
+		return
+	var world := bot.get_parent()
+	if _weapon_index != 7 and world != null and world.has_method("can_spawn_bullet") and not bool(world.call("can_spawn_bullet")):
+		fire_cooldown = 0.10
 		return
 	ammo -= 1
 	_fire_single_shot(bot)
@@ -122,8 +139,11 @@ func _fire_single_shot(bot: CharacterBody3D) -> void:
 	base_spread += minf(float(burst_count) * 0.009, 0.048)
 	base_spread += float(bot.get("suppression")) * 0.062
 	var velocity: Vector3 = bot.velocity
-	if Vector2(velocity.x, velocity.z).length() > 0.4:
+	var speed_now := Vector2(velocity.x, velocity.z).length()
+	if speed_now > 0.4:
 		base_spread += 0.028
+	if speed_now > 4.8:
+		base_spread += 0.030
 	if int(bot.get("stance")) == 1:
 		base_spread *= 0.78
 	var spread := base_spread * _spread_mult
@@ -141,35 +161,29 @@ func _fire_single_shot(bot: CharacterBody3D) -> void:
 	var eject_dir := bot.global_transform.basis.x * 2.2 + Vector3.UP * 1.5 - bot.global_transform.basis.z * 0.4
 	HIT_EFFECTS.spawn_casing(bot.get_parent(), casing_pos, eject_dir)
 
-	var bullet_range := 150.0
-	var to := from + shoot_dir * bullet_range
+	var to := from + shoot_dir * 150.0
 	var player_node := bot.get_tree().get_first_node_in_group("player") as Node3D
 	if player_node != null and "camera" in player_node and player_node.get("camera") != null:
 		AMBIENCE.check_bullet_flyby(from, to, (player_node.get("camera") as Camera3D).global_position)
 
-	var bullet_speed: float = BULLET_SPEEDS[_weapon_index]
-	var damage_to_target := 20
-	var damage_to_player := 16
-	match _weapon_index:
-		2, 6:
-			damage_to_target = 46
-			damage_to_player = 48
-		4:
-			damage_to_target = 35
-			damage_to_player = 32
-		5:
-			damage_to_target = 18
-			damage_to_player = 16
-		1:
-			damage_to_target = 20
-			damage_to_player = 20
+	var bullet_speed: float = float(_def.muzzle_velocity) if _def != null else 600.0
+	var damage_to_target: int = int(_def.damage) if _def != null else 22
+	# Боты бьют игрока мягче, чтобы одинокий промах не стоил половины здоровья.
+	var damage_to_player := maxi(10, int(round(float(damage_to_target) * 0.55)))
+	var pellets: int = maxi(1, int(_def.pellets)) if _def != null else 1
+	var bullet_range: float = float(_def.range_m) if _def != null else 150.0
 	var world := bot.get_parent()
-	if world != null and world.has_method("spawn_bullet_projectile"):
-		world.call("spawn_bullet_projectile", from, shoot_dir, bullet_speed, damage_to_target, bullet_range, soldier_name, team, bot, damage_to_player)
-	elif world != null:
-		var bullet = BULLET_PROJECTILE_SCRIPT.new()
-		world.add_child(bullet)
-		bullet.configure(from, shoot_dir, bullet_speed, damage_to_target, bullet_range, soldier_name, team, bot, damage_to_player)
+	for _pellet in range(pellets):
+		var pellet_dir := shoot_dir
+		if pellets > 1:
+			pellet_dir = pellet_dir.rotated(Vector3.UP, randf_range(-0.045, 0.045))
+			pellet_dir = pellet_dir.rotated(bot.global_transform.basis.x, randf_range(-0.045, 0.045))
+		if world != null and world.has_method("spawn_bullet_projectile"):
+			world.call("spawn_bullet_projectile", from, pellet_dir, bullet_speed, damage_to_target, bullet_range, soldier_name, team, bot, damage_to_player)
+		elif world != null:
+			var bullet = BULLET_PROJECTILE_SCRIPT.new()
+			world.add_child(bullet)
+			bullet.configure(from, pellet_dir, bullet_speed, damage_to_target, bullet_range, soldier_name, team, bot, damage_to_player)
 
 func _muzzle_clear(bot: CharacterBody3D) -> bool:
 	var target = bot.get("current_target")

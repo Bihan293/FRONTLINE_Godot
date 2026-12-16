@@ -113,6 +113,7 @@ var difficulty_spread_mult: float = 1.0
 var difficulty_reaction_mult: float = 1.0
 var difficulty_recovery_mult: float = 1.0
 var _medic_timer: float = randf_range(3.0, 6.0)
+var _drone_panic_cooldown := 0.0
 var _cached_player: Node3D = null
 
 static var profile_build := false
@@ -202,12 +203,13 @@ func _cache_map_data() -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
+		velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
 		_apply_gravity(delta)
 		move_and_slide()
 		return
 
 	_apply_gravity(delta)
-	_handle_effects(delta)
 	if _perception != null:
 		_perception.tick(delta, _get_self_collision_rids())
 	_update_ai(delta)
@@ -236,6 +238,7 @@ func _update_animation(delta: float) -> void:
 	if _visuals != null:
 		_visuals.update_motion(horiz_vel, horiz_vel > SPEED_WALK + 0.5, stance >= 1, stance == 2, is_reloading)
 		_visuals.update_effects(delta, true)
+	_body.apply_stance(stance)
 
 ## Мягкое расталкивание союзников: боты не сбиваются в кучу в углах и проходах.
 func _update_ai(delta: float) -> void:
@@ -246,6 +249,7 @@ func _update_ai(delta: float) -> void:
 
 	# QA-fix TASK-0022: услышав жужжание дрона, бойцы разбегаются или стреляют по нему.
 	_drone_timer -= delta
+	_drone_panic_cooldown -= delta
 	if _drone_timer <= 0.0:
 		_drone_timer = 0.5 + float(get_instance_id() % 5) * 0.02
 		_nearest_drone_cached = _nearest_enemy_drone()
@@ -254,7 +258,9 @@ func _update_ai(delta: float) -> void:
 		nearest_drone = null
 	if nearest_drone != null:
 		var drone_range := global_position.distance_to(nearest_drone.global_position)
-		if drone_range < 16.0 and current_target != nearest_drone:
+		# У бота есть живая цель — сначала бой; дрон лишь повод отойти, когда цели нет.
+		if drone_range < 16.0 and current_target == null and _drone_panic_cooldown <= 0.0:
+			_drone_panic_cooldown = randf_range(2.0, 3.5)
 			var away := global_position - nearest_drone.global_position
 			away.y = 0.0
 			if away.length_squared() > 0.01:
@@ -299,7 +305,7 @@ func _update_ai(delta: float) -> void:
 
 	# В бою остаёмся, пока цель видна или контакт свежий; иначе идём проверять
 	# последнюю известную точку, а не мгновенно забываем врага.
-	if target != null and (_perception.target_visible or _perception.last_seen_age <= 1.2):
+	if target != null and (_perception.target_visible or _perception.last_seen_age <= TUNING.TARGET_MEMORY):
 		ai_state = State.COMBAT
 		_combat_behavior(delta)
 		return
@@ -332,6 +338,8 @@ func _reload_movement(delta: float) -> void:
 ## Проверка последнего контакта: подойти, осмотреться, затем вернуться к наступлению.
 func _investigate_behavior(delta: float) -> void:
 	var point := _perception.alert_position
+	if _perception.target != null and _perception.last_seen_age <= TUNING.TARGET_MEMORY and not _perception.last_known_position.is_zero_approx():
+		point = _perception.last_known_position
 	var to := point - global_position
 	to.y = 0.0
 	if to.length() < 2.0 or _perception.alert_age > TUNING.ALERT_MEMORY - 0.5:
@@ -418,6 +426,8 @@ func _try_heal_nearby_ally() -> void:
 			var other_health: float = float(other.get("health"))
 			var other_dead: bool = bool(other.get("is_dead"))
 			if not other_dead and other_health < 75.0 and global_position.distance_to(other.global_position) <= 6.5:
+				if _perception != null and not _perception.can_see_actor(other):
+					continue
 				other.set("health", minf(MAX_HEALTH, other_health + 25.0))
 				_shout("ПЕРЕВЯЗКА!" if team_name.contains("RED") else "VERBAND!", Color(0.35, 0.92, 0.45))
 				break
@@ -434,6 +444,8 @@ func get_projectile_rids() -> Array[RID]:
 
 ## Тактическое поведение в бою (Dummy War Tactical Firefight)
 func _combat_behavior(delta: float) -> void:
+	if current_target == null or not is_instance_valid(current_target):
+		return
 	var tpos := current_target.global_position
 	var to := tpos - global_position
 	var dist := to.length()
@@ -462,9 +474,8 @@ func _combat_behavior(delta: float) -> void:
 
 	# Задержка наведения (Aim Acquisition): бот не стреляет мгновенно при первом обнаружении
 	if target_acquisition_timer > 0.0:
+		# Время наведения тикает, но боец не встаёт столбом: маневр продолжается.
 		target_acquisition_timer -= delta
-		velocity.x = lerpf(velocity.x, 0.0, delta * 6.0)
-		velocity.z = lerpf(velocity.z, 0.0, delta * 6.0)
 		return
 
 	# Дистанция боя зависит от оружия: снайпер держится позади, ППШ лезет в ближний бой.
@@ -508,15 +519,15 @@ func _combat_behavior(delta: float) -> void:
 		stance = 1 if health < 45.0 else 0
 	else:
 		# Огневой контакт: активный стрейф и огонь из укрытия
-		if suppression > 0.55 and randf() < 0.45:
-			stance = 2 # под плотным огнём залегает
+		if suppression > 0.55 and combat_strafe_dir == Vector3.ZERO:
+			stance = 2 # под плотным огнём залегает только на паузе
 		elif suppression > 0.30 or dist > 18.0:
 			stance = 1 # приседает для стрельбы из укрытия
 		elif dist < 12.0:
 			stance = 0 # в упор встаёт и стрейфит
 		if combat_strafe_dir != Vector3.ZERO:
 			var sdir := combat_strafe_dir
-			var strafe_speed := SPEED_WALK * (0.9 if stance == 0 else 0.55)
+			var strafe_speed := SPEED_WALK * (0.9 if stance == 0 else (0.10 if stance == 2 else 0.55))
 			velocity.x = lerpf(velocity.x, sdir.x * strafe_speed, delta * 6.0)
 			velocity.z = lerpf(velocity.z, sdir.z * strafe_speed, delta * 6.0)
 		else:
@@ -538,9 +549,10 @@ func _combat_behavior(delta: float) -> void:
 			var to_cover := _cover_target - global_position
 			to_cover.y = 0.0
 			if to_cover.length() > 0.8:
-				var cover_dir := to_cover.normalized()
-				velocity.x = lerpf(velocity.x, cover_dir.x * SPEED_WALK * 1.15, clampf(delta * 7.0, 0.0, 1.0))
-				velocity.z = lerpf(velocity.z, cover_dir.z * SPEED_WALK * 1.15, clampf(delta * 7.0, 0.0, 1.0))
+				var cover_dir := _motor.route_direction(self, _cover_target, delta)
+				if cover_dir.length_squared() > 0.01:
+					velocity.x = lerpf(velocity.x, cover_dir.x * SPEED_WALK * 1.15, clampf(delta * 7.0, 0.0, 1.0))
+					velocity.z = lerpf(velocity.z, cover_dir.z * SPEED_WALK * 1.15, clampf(delta * 7.0, 0.0, 1.0))
 				stance = 1
 
 	# Бросок гранаты при подходящей дистанции
@@ -627,12 +639,6 @@ func _advance_behavior(delta: float) -> void:
 		_visuals.set_gun_pitch(0.0)
 		_visuals.set_look(0.0, 0.0)
 
-## Процедурный обход препятствий (стен, заборов, мешков).
-## Вызывается ровно один раз за кадр из _resolve_movement.
-func _handle_effects(delta: float) -> void:
-	if _visuals != null:
-		_visuals.update_effects(delta, true)
-
 func _shout(phrase: String, color: Color) -> void:
 	if _visuals != null and not is_dead:
 		_visuals.shout(phrase, color)
@@ -663,7 +669,17 @@ func receive_hit(damage: int, attacker_pos: Vector3, region: String = "chest", a
 	# Поворачиваемся в сторону стрелявшего при неожиданной атаке
 	if _perception != null:
 		_perception.notify_damage(attacker_pos)
-	if current_target == null:
+	if current_target != null and _perception != null:
+		# Удар в спину/сбоку разворачивает бойца к новому стрелку. Цель не
+		# обнуляем здесь: модуль восприятия сам переключится на видимого
+		# противника при следующем скане, а старую дуэль не бросаем вслепую.
+		var to_att := attacker_pos - global_position
+		to_att.y = 0.0
+		var fwd := -global_transform.basis.z
+		fwd.y = 0.0
+		if to_att.length_squared() > 0.01 and fwd.length_squared() > 0.01 and fwd.normalized().dot(to_att.normalized()) < 0.35:
+			rotation.y = atan2(-to_att.x, -to_att.z)
+	elif current_target == null:
 		var to := attacker_pos - global_position
 		rotation.y = atan2(-to.x, -to.z)
 
@@ -722,8 +738,9 @@ func _die(attacker_pos: Vector3, region: String, killer_name: String) -> void:
 	var w_name: String = w_names[clampi(bot_weapon_index, 0, w_names.size() - 1)]
 	soldier_killed.emit(self, killer_name, w_name)
 
-	# Очистка трупа через 12 секунд: короче окно — меньше нагрузка на групповые сканы.
-	get_tree().create_timer(12.0, false).timeout.connect(func():
+	# Очистка трупа: короче окно — меньше нагрузка на групповые сканы.
+	var corpse_life := 7.0 if GameSettings.quality == 0 else 12.0
+	get_tree().create_timer(corpse_life, false).timeout.connect(func():
 		if is_instance_valid(self):
 			queue_free()
 	)

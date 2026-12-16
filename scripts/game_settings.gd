@@ -6,6 +6,9 @@ extends Node
 const COMBAT_AUDIO = preload("res://scripts/combat_audio.gd")
 
 const CONFIG_PATH := "user://frontline_settings.cfg"
+const QUALITY_LOW := 0
+const QUALITY_MEDIUM := 1
+const QUALITY_HIGH := 2
 const QUALITY_NAMES := ["НИЗКАЯ", "СРЕДНЯЯ", "ВЫСОКАЯ"]
 const HUD_PRESET_NAMES := ["СТАНДАРТ", "КОМПАКТНЫЙ", "РАЗРЕЖЕННЫЙ", "ДЛЯ ЛЕВШИ"]
 
@@ -23,7 +26,9 @@ var master_volume := 0.8
 var sfx_volume := 0.90
 var ambience_volume := 0.75
 var look_sensitivity := 1.0
-var aim_sensitivity := 0.70
+# 1.0 по умолчанию: зум уже снижает чувствительность через FOV,
+# раньше 0.70 умножалось вторым слоем и снайперка становилась вязкой.
+var aim_sensitivity := 1.0
 var invert_y := false
 var fov := 78.0
 
@@ -45,7 +50,7 @@ func load_settings() -> void:
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx", 0.90)), 0.0, 1.0)
 		ambience_volume = clampf(float(cfg.get_value("audio", "ambience", 0.75)), 0.0, 1.0)
 		look_sensitivity = clampf(float(cfg.get_value("controls", "look_sensitivity", 1.0)), MIN_LOOK_SENSITIVITY, MAX_LOOK_SENSITIVITY)
-		aim_sensitivity = clampf(float(cfg.get_value("controls", "aim_sensitivity", 0.70)), MIN_AIM_SENSITIVITY, MAX_AIM_SENSITIVITY)
+		aim_sensitivity = clampf(float(cfg.get_value("controls", "aim_sensitivity", 1.0)), MIN_AIM_SENSITIVITY, MAX_AIM_SENSITIVITY)
 		invert_y = bool(cfg.get_value("controls", "invert_y", false))
 		fov = clampf(float(cfg.get_value("video", "fov", 78.0)), MIN_FOV, MAX_FOV)
 		hud_preset = clampi(int(cfg.get_value("hud", "preset", 0)), 0, 3)
@@ -164,7 +169,7 @@ func sensitivity_scale(is_aiming: bool) -> float:
 
 func reset_controls() -> void:
 	look_sensitivity = 1.0
-	aim_sensitivity = 0.70
+	aim_sensitivity = 1.0
 	invert_y = false
 	fov = 78.0
 	save_settings()
@@ -199,21 +204,23 @@ func apply_video() -> void:
 	match quality:
 		0:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
-			# Мобильный low: меньше пикселей = главный выигрыш на слабых GPU.
-			vp.scaling_3d_scale = 0.55
+			# Низкий пресет: 0.7 вместо 0.55 — картинка остаётся читаемой,
+			# а не «мыльной».
+			vp.scaling_3d_scale = 0.70
 		1:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
-			vp.scaling_3d_scale = 0.90
+			# Средний пресет рендерит почти в натив: 0.9 размывал прицел и HUD.
+			vp.scaling_3d_scale = 0.95
 		_:
 			vp.msaa_3d = Viewport.MSAA_2X
 			vp.scaling_3d_scale = 1.0
 
 func apply_frame_limit() -> void:
-	# Низкий пресет ограничивает FPS, чтобы телефон не грелся и не лагал.
-	Engine.max_fps = 30 if quality == 0 else 60
-	# На low физика тоже 30 Гц: иначе ИИ и move_and_slide считаются вдвое
-	# чаще, чем рисуется кадр, и CPU работает впустую.
-	Engine.physics_ticks_per_second = 30 if quality == 0 else 60
+	# Физика и прицел всегда 60 Гц: на 30 Гц обзор отставал от пальца, а
+	# автоматический огонь квантовался по 33 мс. Низкий пресет экономит
+	# на разрешении 3D, тенях и эффектах, а не на плавности управления.
+	Engine.max_fps = 60
+	Engine.physics_ticks_per_second = 60
 
 ## Интервал пересчёта скелета на дистанции. 0 — каждый кадр, -1 — не анимировать.
 func bot_animation_interval(distance: float) -> float:

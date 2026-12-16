@@ -101,9 +101,9 @@ func fire_point() -> Vector3:
 	return target.global_position + Vector3.UP * TUNING.aim_height(target)
 
 func _lose_target() -> void:
-	if target != null and last_seen_age < TUNING.TARGET_MEMORY:
+	if target != null and not last_known_position.is_zero_approx():
 		alert_position = last_known_position
-		alert_age = minf(alert_age, TUNING.ALERT_MEMORY - 0.5)
+		alert_age = 0.0
 	target = null
 	target_visible = false
 	last_seen_age = TUNING.TARGET_MEMORY
@@ -129,7 +129,7 @@ func _scan() -> void:
 	if player != null and is_instance_valid(player) and _is_enemy(player):
 		var pdist := _owner.global_position.distance_to(player.global_position)
 		if pdist <= max_range and _in_awareness_cone(player, pdist):
-			if pdist <= TUNING.PROXIMITY_AWARENESS or _can_see(player, eye):
+			if _can_see(player, eye):
 				best = player
 				best_dist = pdist
 
@@ -148,12 +148,21 @@ func _scan() -> void:
 		_insert_nearest(nearest, nearest_dist, bot, dist)
 
 	for i in range(nearest.size()):
-		if nearest_dist[i] <= TUNING.PROXIMITY_AWARENESS or _can_see(nearest[i], eye):
-			if nearest_dist[i] < best_dist:
-				best = nearest[i]
-				best_dist = nearest_dist[i]
-			break
+		if not _can_see(nearest[i], eye):
+			continue
+		if nearest_dist[i] < best_dist:
+			best = nearest[i]
+			best_dist = nearest_dist[i]
+		break
 
+	# Гистерезис: не дёргаемся на каждого нового ближайшего врага, если
+	# текущая цель видна и новая не сильно ближе (иначе бот замирает на
+	# каждой смене цели в толпе).
+	if best != null and target != null and is_instance_valid(target) and best != target and target_visible and not _actor_is_dead(target):
+		var current_dist := _owner.global_position.distance_to(target.global_position)
+		if best_dist > current_dist * 0.65:
+			best = target
+			best_dist = current_dist
 	if best != null:
 		if best != target:
 			target = best
@@ -172,6 +181,12 @@ func _insert_nearest(nodes: Array[Node3D], dists: Array[float], node: Node3D, di
 	while nodes.size() > TUNING.MAX_CANDIDATES:
 		nodes.pop_back()
 		dists.pop_back()
+
+## Публичная проверка линии видимости для санитаров и других систем.
+func can_see_actor(actor: Node3D) -> bool:
+	if actor == null or not is_instance_valid(actor):
+		return false
+	return _can_see(actor, _eye_point())
 
 func _can_see(actor: Node3D, eye: Vector3, require_solid_hit := false) -> bool:
 	var space := _owner.get_world_3d().direct_space_state
@@ -205,8 +220,14 @@ func _sample_points(actor: Node3D) -> Array[Vector3]:
 	if "stance" in actor:
 		stance_value = int(actor.get("stance"))
 	if actor.has_method("get_projectile_rids"):
-		# У ботов хитбоксы фиксированные: голова, грудь, ноги.
-		return [origin + Vector3.UP * 1.70, origin + Vector3.UP * 1.20, origin + Vector3.UP * 0.55]
+		# У ботов хитбоксы опускаются вместе со стойкой (см. bot_body.apply_stance).
+		match stance_value:
+			1:
+				return [origin + Vector3.UP * 1.42, origin + Vector3.UP * 0.86, origin + Vector3.UP * 0.22]
+			2:
+				return [origin + Vector3.UP * 1.24, origin + Vector3.UP * 0.68, origin + Vector3.UP * 0.10]
+			_:
+				return [origin + Vector3.UP * 1.70, origin + Vector3.UP * 1.20, origin + Vector3.UP * 0.55]
 	match stance_value:
 		1:
 			return [origin + Vector3.UP * 1.25, origin + Vector3.UP * 0.95, origin + Vector3.UP * 0.55]
