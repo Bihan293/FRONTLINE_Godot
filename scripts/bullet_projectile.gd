@@ -5,9 +5,7 @@ extends Node3D
 
 const HIT_EFFECTS = preload("res://scripts/hit_effects.gd")
 const COMBAT_AUDIO = preload("res://scripts/combat_audio.gd")
-# Слой тела (1<<2) намеренно исключён: капсула движения шире хитбоксов и
-# перехватывала все попадания, из-за чего урон всегда считался в грудь.
-const COLLISION_MASK := (1 << 0) | (1 << 1)
+const COLLISION_MASK := (1 << 0) | (1 << 1) | (1 << 2)
 
 var velocity := Vector3.ZERO
 var gravity := 9.81
@@ -71,17 +69,8 @@ func _physics_process(delta: float) -> void:
 		_query.to = to
 	var hit := get_world_3d().direct_space_state.intersect_ray(_query)
 	if not hit.is_empty():
-		if _resolve_impact(hit, velocity.normalized()):
-			queue_free()
-			return
-		# Свой боец на линии: пуля не растворяется в союзнике, а проходит дальше.
-		var pass_to: Vector3 = hit.get("position", to) + velocity.normalized() * 0.35
-		distance_travelled += from.distance_to(pass_to)
-		global_position = pass_to
-		if distance_travelled >= max_distance:
-			queue_free()
-			return
-		_face_velocity()
+		_resolve_impact(hit, velocity.normalized())
+		queue_free()
 		return
 	global_position = to
 	velocity += acceleration * delta
@@ -151,7 +140,6 @@ func _face_velocity() -> void:
 	var up := Vector3.FORWARD if absf(velocity.normalized().dot(Vector3.UP)) > 0.98 else Vector3.UP
 	look_at(global_position + velocity.normalized(), up)
 
-## Возвращает true, если пуля израсходована попаданием, false — если прошла сквозь союзника.
 func _resolve_impact(hit: Dictionary, direction: Vector3) -> bool:
 	var collider = hit.get("collider")
 	var position: Vector3 = hit.get("position", global_position)
@@ -166,7 +154,8 @@ func _resolve_impact(hit: Dictionary, direction: Vector3) -> bool:
 		if actor == null and collider.has_method("receive_hit"):
 			actor = collider
 	if actor is Node and actor.has_method("receive_hit"):
-		return _apply_actor_hit(actor, collider, position, direction)
+		_apply_actor_hit(actor, collider, position, direction)
+		return true
 	var world := get_parent()
 	if world != null:
 		HIT_EFFECTS.spawn_bullet_hole(world, position, normal)
@@ -175,7 +164,7 @@ func _resolve_impact(hit: Dictionary, direction: Vector3) -> bool:
 
 func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, direction: Vector3) -> bool:
 	if actor == shooter or not is_instance_valid(actor):
-		return false
+		return true
 	var region := "chest"
 	if collider is Node and collider.has_meta("region"):
 		region = str(collider.get_meta("region"))
@@ -192,7 +181,7 @@ func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, directio
 	elif actor.is_in_group("player"):
 		target_team = MatchState.player_team
 	if target_team != "" and target_team == shooter_team:
-		return false
+		return true
 
 	var damage := player_damage if player_damage > 0 and actor.is_in_group("player") else base_damage
 	match region:
