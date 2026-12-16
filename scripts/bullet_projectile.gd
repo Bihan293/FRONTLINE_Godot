@@ -186,7 +186,8 @@ func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, directio
 
 	var damage := player_damage if player_damage > 0 and actor.is_in_group("player") else base_damage
 	match region:
-		"head": damage = int(round(float(damage) * 2.2))
+		# 2.5, а не 2.2: AK (45) давал 99 урона по голове и оставлял 1 HP.
+		"head": damage = int(round(float(damage) * 2.5))
 		"leg": damage = int(round(float(damage) * 0.45))
 	var was_alive := not ("health" in actor) or float(actor.get("health")) > 0.0
 	var attacker_pos := global_position - direction

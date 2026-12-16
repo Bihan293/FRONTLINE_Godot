@@ -17,7 +17,14 @@ static var _spark_mat: StandardMaterial3D
 static var _casing_mesh: CylinderMesh
 static var _casing_mat: StandardMaterial3D
 static var _active_casings: Array = []
+static var _unit_quad: PlaneMesh = null
 const MAX_ACTIVE_CASINGS := 40
+
+static func _get_unit_quad() -> PlaneMesh:
+	if _unit_quad == null:
+		_unit_quad = PlaneMesh.new()
+		_unit_quad.size = Vector2(1.0, 1.0)
+	return _unit_quad
 
 class CasingNode extends Node3D:
 	var velocity := Vector3.ZERO
@@ -135,40 +142,37 @@ static func spawn_directional_blood(parent: Node, pos: Vector3, bullet_dir: Vect
 	if is_lethal:
 		# Большая лужа под телом + 2-3 боковых брызга вокруг.
 		var main_pool := MeshInstance3D.new()
-		var main_quad := PlaneMesh.new()
-		main_quad.size = Vector2(randf_range(1.5, 2.1), randf_range(1.4, 2.0))
-		main_pool.mesh = main_quad
+		main_pool.mesh = _get_unit_quad()
 		main_pool.material_override = mat
 		main_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ground_parent.add_child(main_pool)
 		main_pool.global_transform = _surface_transform(Vector3(pos.x, 0.015, pos.z), Vector3.UP, 0.0)
 		main_pool.rotate_y(randf_range(0.0, TAU))
+		main_pool.scale = Vector3(randf_range(1.5, 2.1), 1.0, randf_range(1.4, 2.0))
 		_register_decal(main_pool)
 		for splash_index in range(3):
 			var angle := randf_range(0.0, TAU)
 			var radius := randf_range(0.55, 1.35)
 			var spot := MeshInstance3D.new()
-			var spot_quad := PlaneMesh.new()
 			var spot_size := randf_range(0.35, 0.75)
-			spot_quad.size = Vector2(spot_size, spot_size)
-			spot.mesh = spot_quad
+			spot.mesh = _get_unit_quad()
 			spot.material_override = mat
 			spot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			ground_parent.add_child(spot)
 			var splash_pos := Vector3(pos.x + cos(angle) * radius, 0.014, pos.z + sin(angle) * radius)
 			spot.global_transform = _surface_transform(splash_pos, Vector3.UP, 0.0)
 			spot.rotate_y(randf_range(0.0, TAU))
+			spot.scale = Vector3(spot_size, 1.0, spot_size)
 			_register_decal(spot)
 	else:
 		# Небольшая декаль в точке попадания, в мире (не на теле).
 		var decal := MeshInstance3D.new()
-		var quad := PlaneMesh.new()
-		quad.size = Vector2(0.30, 0.30)
-		decal.mesh = quad
+		decal.mesh = _get_unit_quad()
 		decal.material_override = mat
 		decal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ground_parent.add_child(decal)
 		decal.global_transform = _surface_transform(pos + normal * 0.02, normal, 0.015)
+		decal.scale = Vector3(0.30, 1.0, 0.30)
 		_register_decal(decal)
 
 	# Направленные частицы брызг крови (артериальный фонтан при смертельном).
@@ -381,7 +385,7 @@ static func spawn_explosion(parent: Node, pos: Vector3, power := 1.0) -> void:
 	scorch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(scorch)
 	scorch.global_transform = _surface_transform(Vector3(pos.x, 0.02, pos.z), Vector3.UP, 0.0)
-	scorch.scale = Vector3(3.4 * power, 3.4 * power, 1.0)
+	scorch.scale = Vector3(3.4 * power, 1.0, 3.4 * power)
 	_register_decal(scorch)
 
 static func spawn_bullet_hole(parent: Node, pos: Vector3, normal: Vector3) -> void:
@@ -392,13 +396,12 @@ static func spawn_bullet_hole(parent: Node, pos: Vector3, normal: Vector3) -> vo
 		return
 	var mat := _hole_material()
 	var decal := MeshInstance3D.new()
-	var quad := PlaneMesh.new()
-	quad.size = Vector2(0.24, 0.24)
-	decal.mesh = quad
+	decal.mesh = _get_unit_quad()
 	decal.material_override = mat
 	decal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(decal)
 	decal.global_transform = _surface_transform(pos, normal, 0.012)
+	decal.scale = Vector3(0.24, 1.0, 0.24)
 	_register_decal(decal)
 
 	var particles := _make_particles(parent, pos, normal, true)
@@ -455,12 +458,15 @@ static func _surface_transform(pos: Vector3, normal: Vector3, offset: float) -> 
 	var n := normal.normalized()
 	if n.length_squared() < 0.1:
 		n = Vector3.UP
-	var up := Vector3.UP
-	if absf(n.dot(up)) > 0.95:
-		up = Vector3.FORWARD
-	var x := up.cross(n).normalized()
-	var y := n.cross(x).normalized()
-	var basis := Basis(x, y, n)
+	# PlaneMesh (FACE_Y) лежит в XZ и смотрит по +Y: локальную ось Y нужно
+	# направить по нормали. Раньше по нормали шла Z, и все декали (кровь,
+	# воронки, дырки) стояли ребром к поверхности.
+	var reference := Vector3.UP
+	if absf(n.dot(reference)) > 0.95:
+		reference = Vector3.RIGHT
+	var x := reference.cross(n).normalized()
+	var z := x.cross(n).normalized()
+	var basis := Basis(x, n, z)
 	return Transform3D(basis, pos + n * offset)
 
 static func _register_decal(decal: MeshInstance3D) -> void:

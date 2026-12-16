@@ -27,6 +27,10 @@ func receive_hit(damage: int, attacker_pos: Vector3, region: String = "chest", a
 	var hud = _player.get("_player_hud")
 	if hud != null:
 		hud.call("flash_blood")
+		var cam: Camera3D = _player.get("camera")
+		if cam != null and hud.has_method("show_damage_direction"):
+			var local_dir := cam.global_transform.basis.inverse() * (attacker_pos - _player.global_position)
+			hud.call("show_damage_direction", local_dir)
 	_player.call("_play_sfx", _player.get("sfx_hit"), SFX_HIT_FLESH, 0.0, randf_range(0.9, 1.1))
 
 	var recoil: Vector2 = _player.get("recoil")

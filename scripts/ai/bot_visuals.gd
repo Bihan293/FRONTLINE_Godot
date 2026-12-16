@@ -188,6 +188,11 @@ func role_title() -> String:
 			return "ШТУРМ" if is_red else "STURM"
 
 func update_motion(speed: float, running: bool, crouching: bool, prone: bool, reloading: bool) -> void:
+	# Оружие опускается вместе с корпусом: иначе присевший/лежачий бот
+	# держал винтовку на уровне стоячей груди и стрелял из висящего ствола.
+	if _gun_pivot != null:
+		var drop := 0.52 if prone else (0.34 if crouching else 0.0)
+		_gun_pivot.position.y = lerpf(_gun_pivot.position.y, 1.25 - drop, 0.35)
 	if proc == null:
 		return
 	_reloading = reloading

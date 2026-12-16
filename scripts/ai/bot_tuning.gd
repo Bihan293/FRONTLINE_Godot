@@ -42,11 +42,12 @@ static func eye_height(stance_value: int) -> float:
 ## Точка прицеливания по росту цели. Для игрока учитываем реальную стойку,
 ## у ботов хитбоксы пока фиксированные, поэтому используем их высоты.
 static func aim_height(target: Node3D) -> float:
-	if target.has_method("get_projectile_rids"):
-		return 1.20
 	var stance_value := 0
 	if "stance" in target:
 		stance_value = int(target.get("stance"))
+	if target.has_method("get_projectile_rids"):
+		# Хитбоксы бота опускаются на 0.34 (присед) / 0.52 (лёжа).
+		return 1.20 - (0.34 if stance_value == 1 else (0.52 if stance_value == 2 else 0.0))
 	match stance_value:
 		1:
 			return 0.95
