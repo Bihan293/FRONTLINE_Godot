@@ -98,6 +98,9 @@ func process_lean_and_position(delta: float, planar_speed: float, current_speed:
 	var pos_weight := 1.0 - exp(-delta * 12.0)
 	camera.position.y = lerpf(camera.position.y, target_y + cam_bob_y - landing_anim * 0.09, pos_weight)
 	camera.position.x = lerpf(camera.position.x, cam_bob_x + lean_amount * 0.42, pos_weight)
+	# Z тоже возвращаем: death-камера отъезжает на 3.1 м и раньше не сбрасывалась,
+	# из-за чего после респавна вид оставался из-за спины.
+	camera.position.z = lerpf(camera.position.z, -0.08, pos_weight)
 
 func apply_look(delta: float = 0.016, decay_shake := true) -> void:
 	var yaw := float(_player.get("yaw"))
@@ -147,6 +150,8 @@ func reset() -> void:
 	lean_amount = 0.0
 	lean_toggle = 0
 	_last_applied_yaw = cam_yaw
+	if camera != null:
+		camera.position = Vector3(0.0, 1.70, -0.08)
 	apply_look()
 
 func add_trauma(amount: float) -> void:

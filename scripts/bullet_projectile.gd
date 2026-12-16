@@ -168,8 +168,9 @@ func _apply_actor_hit(actor: Node, collider: Object, position: Vector3, directio
 	var region := "chest"
 	if collider is Node and collider.has_meta("region"):
 		region = str(collider.get_meta("region"))
-	elif actor is Node3D:
-		# Игрок без отдельных хитбоксов: регион считаем по высоте попадания.
+	elif actor is Node3D and (actor.is_in_group("player") or actor.has_method("get_projectile_rids")):
+		# Игрок и капсула бота (origin у ног): регион считаем по высоте попадания.
+		# Тестовые/прочие цели без Origin-у-ног по умолчанию получают грудь.
 		var local_y: float = position.y - (actor as Node3D).global_position.y
 		if local_y > 1.55:
 			region = "head"

@@ -232,12 +232,16 @@ func on_projectile_hit(actor: Node, damage_applied: int, was_alive: bool, _regio
 	var hud = _player.get("_player_hud")
 	if hud != null:
 		hud.call("flash_hit")
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(14, 0.35)
 	# Бот выходит из damageable_actor в receive_hit, поэтому старую проверку
 	# группы килл-подтверждение пропускало почти всегда.
 	var killable_actor: bool = ("team_name" in actor) or actor.is_in_group("player")
 	if was_alive and killable_actor and "health" in actor and float(actor.get("health")) <= 0.0:
 		# QA-fix TASK-0022: вместо «pew»-джингла — глухой звук попадания.
 		_player.call("_play_sfx", _player.get("sfx_kill"), SFX_HIT_FLESH, -6.0, randf_range(0.72, 0.82))
+		if OS.has_feature("mobile"):
+			Input.vibrate_handheld(65, 0.7)
 		if world != null and world.has_method("add_kill"):
 			world.call("add_kill")
 

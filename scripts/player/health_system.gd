@@ -36,6 +36,8 @@ func receive_hit(damage: int, attacker_pos: Vector3, region: String = "chest", a
 	_player.set("recoil", recoil)
 
 	_player.call("_refresh_health")
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(40 if health > 0.0 else 90, 0.55)
 	if health <= 0.0:
 		die(attacker_name, attacker_pos, region)
 
