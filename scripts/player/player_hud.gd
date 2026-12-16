@@ -136,6 +136,10 @@ func set_crosshair_visible(value: bool) -> void:
 	if crosshair != null:
 		crosshair.visible = value
 
+func set_crosshair_spread(spread_rad: float, camera_fov: float) -> void:
+	if crosshair != null and crosshair.has_method("set_spread"):
+		crosshair.call("set_spread", spread_rad, camera_fov)
+
 func flash_hit() -> void:
 	if crosshair != null and crosshair.has_method("flash_hit"):
 		crosshair.call("flash_hit")

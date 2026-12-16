@@ -3,6 +3,13 @@ class_name Crosshair
 
 var _hit_time := 0.0
 var is_sniper_scope := false
+var _gap := 6.0
+var _target_gap := 6.0
+
+func set_spread(spread_rad: float, camera_fov: float) -> void:
+    var half_fov := maxf(deg_to_rad(camera_fov) * 0.5, 0.05)
+    var px_per_rad := (size.y * 0.5) / tan(half_fov)
+    _target_gap = clampf(tan(spread_rad) * px_per_rad + 4.0, 5.0, 90.0)
 
 func _ready() -> void:
     set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -19,8 +26,14 @@ func flash_hit() -> void:
     queue_redraw()
 
 func _process(delta: float) -> void:
+    var dirty := false
     if _hit_time > 0.0:
         _hit_time = maxf(0.0, _hit_time - delta)
+        dirty = true
+    if absf(_gap - _target_gap) > 0.15:
+        _gap = lerpf(_gap, _target_gap, clampf(delta * 12.0, 0.0, 1.0))
+        dirty = true
+    if dirty:
         queue_redraw()
 
 func _draw() -> void:
@@ -49,9 +62,15 @@ func _draw() -> void:
         return
 
     var col := Color(0.96, 1.0, 0.98, 0.88)
-    # A single, outlined point stays readable over both bright scenery and muzzle flash.
+    # Точка в центре + четыре штриха, раздвинутых по реальному разбросу.
     draw_circle(c, 3.0, Color(0.01, 0.015, 0.015, 0.9))
     draw_circle(c, 1.7, col)
+    var outline := Color(0.01, 0.015, 0.015, 0.65)
+    for dir in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+        var from: Vector2 = c + dir * _gap
+        var to: Vector2 = c + dir * (_gap + 7.0)
+        draw_line(from, to, outline, 3.4, true)
+        draw_line(from, to, col, 1.6, true)
     if _hit_time > 0.0:
         var hit_col := Color(1.0, 0.28, 0.22, minf(1.0, _hit_time / 0.08))
         var a := 8.0

@@ -19,6 +19,7 @@ const RAY_COLLISION_MASK := WORLD_LAYER_MASK | HITBOX_LAYER_MASK
 
 var _player: CharacterBody3D
 var _fire_buffer := 0.0
+var last_spread := 0.0
 
 func setup(player: CharacterBody3D) -> void:
 	_player = player
@@ -165,6 +166,7 @@ func shoot() -> void:
 	var spread := float(weapon.spread) * (0.42 if aiming else 1.0)
 	if stance == 0 and (mobile_move.length() > 0.2 or velocity.length() > SPEED + 0.5):
 		spread += 0.012
+	last_spread = spread
 	var weapon_muzzle: Node3D = _player.get("weapon_muzzle")
 	var bullet_origin := weapon_muzzle.global_position if is_instance_valid(weapon_muzzle) else camera.global_position
 	# QA-fix: ствол может торчать в стену или в дверной косяк. Раньше пуля
