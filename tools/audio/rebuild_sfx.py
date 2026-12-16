@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""FRONTLINE audio rebuild.
+
+Takes the existing CC0 base samples and produces production weapon sounds:
+  * keeps the original transient (the real "crack"),
+  * adds a synthesized sub-bass thump for weight,
+  * convolves with a hand-built outdoor impulse response (early reflections +
+    exponentially decaying noise tail) for space,
+  * produces a decorrelated stereo image,
+  * soft-limits and normalizes for a consistent loudness,
+  * writes 3 randomized variants per weapon so repeated shots do not sound
+    like a loop.
+
+Run from the repository root:
+    python3 tools/audio/rebuild_sfx.py
+
+Requires numpy.
+"""
+
+from __future__ import annotations
+
+import os
+import wave
+
+import numpy as np
+
+SR = 44100
+
+BASE_DIR = "assets/audio"
+WEAPON_DIR = os.path.join(BASE_DIR, "weapons")
+
+# weapon id -> (source file, tail seconds, sub-bass Hz, sub-bass gain, variants)
+WEAPONS = {
+    "ak47": ("ak47.wav", 0.55, 62.0, 0.30, 3),
+    "mp40": ("mp40.wav", 0.42, 78.0, 0.24, 3),
+    "mosin": ("mosin.wav", 0.80, 50.0, 0.38, 3),
+    "m1911": ("m1911.wav", 0.35, 92.0, 0.22, 3),
+    "shotgun": ("shotgun.wav", 0.65, 55.0, 0.36, 3),
+    "ppsh41": ("ppsh41.wav", 0.38, 86.0, 0.20, 3),
+    "kar98k": ("kar98k.wav", 0.90, 46.0, 0.40, 3),
+    "panzerfaust": ("panzerfaust.wav", 1.20, 38.0, 0.45, 3),
+}
+
+
+def read_wav(path: str) -> tuple[np.ndarray, int]:
+    with wave.open(path, "rb") as w:
+        sr = w.getframerate()
+        channels = w.getnchannels()
+        width = w.getsampwidth()
+        raw = w.readframes(w.getnframes())
+    if width != 2:
+        raise ValueError(f"{path}: only 16-bit PCM is supported")
+    data = np.frombuffer(raw, dtype="<i2").astype(np.float64) / 32768.0
+    if channels > 1:
+        data = data.reshape(-1, channels).mean(axis=1)
+    return data, sr
+
+
+def write_wav(path: str, signal: np.ndarray, sr: int = SR) -> None:
+    signal = np.clip(signal, -1.0, 1.0)
+    pcm = (signal * 32767.0).astype("<i2")
+    if pcm.ndim == 1:
+        pcm = np.stack([pcm, pcm], axis=1)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(pcm.shape[1])
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(pcm.tobytes())
+
+
+def resample(signal: np.ndarray, src_sr: int, dst_sr: int = SR) -> np.ndarray:
+    if src_sr == dst_sr:
+        return signal
+    duration = len(signal) / src_sr
+    src_t = np.linspace(0.0, duration, len(signal), endpoint=False)
+    dst_t = np.linspace(0.0, duration, int(duration * dst_sr), endpoint=False)
+    return np.interp(dst_t, src_t, signal)
+
+
+def fft_convolve(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    n = 1 << int(np.ceil(np.log2(len(a) + len(b) - 1)))
+    fa = np.fft.rfft(a, n)
+    fb = np.fft.rfft(b, n)
+    return np.fft.irfft(fa * fb, n)[: len(a) + len(b) - 1]
+
+
+def make_ir(seconds: float, rng: np.random.Generator) -> np.ndarray:
+    """Outdoor IR: a few early reflections plus a diffuse decaying tail."""
+    length = int(seconds * SR)
+    t = np.arange(length) / SR
+    decay = np.exp(-t * (5.5 / max(seconds, 0.05)))
+    noise = rng.normal(0.0, 1.0, length) * decay
+
+    # One-pole low-pass so the tail is dark, like distance does to a gunshot.
+    alpha = 0.35
+    tail = np.empty_like(noise)
+    acc = 0.0
+    for i, value in enumerate(noise):
+        acc += alpha * (value - acc)
+        tail[i] = acc
+
+    ir = np.zeros(length)
+    early = [(0.011, 0.42), (0.019, 0.30), (0.031, 0.22), (0.047, 0.14), (0.071, 0.09)]
+    for delay, gain in early:
+        idx = int(delay * SR)
+        if idx < length:
+            ir[idx] += gain * rng.uniform(0.8, 1.2)
+    ir += tail / (np.max(np.abs(tail)) + 1e-9) * 0.9
+    ir[0] += 1.0
+    return ir
+
+
+def add_sub_boom(length: int, freq: float, gain: float, rng: np.random.Generator) -> np.ndarray:
+    t = np.arange(length) / SR
+    # Slight downward pitch sweep reads as a bigger explosion.
+    sweep = freq * (1.0 + 0.35 * np.exp(-t * 40.0))
+    phase = 2.0 * np.pi * np.cumsum(sweep) / SR
+    env = np.exp(-t * 26.0) * (1.0 - np.exp(-t * 900.0))
+    return np.sin(phase) * env * gain
+
+
+def soft_limit(signal: np.ndarray, drive: float = 1.6) -> np.ndarray:
+    return np.tanh(signal * drive) / np.tanh(drive)
+
+
+def normalize(signal: np.ndarray, peak: float = 0.89) -> np.ndarray:
+    current = float(np.max(np.abs(signal)))
+    if current < 1e-9:
+        return signal
+    return signal / current * peak
+
+
+def build_weapon(name: str, src: str, tail_s: float, sub_hz: float, sub_gain: float, variants: int) -> list[str]:
+    dry, src_sr = read_wav(os.path.join(WEAPON_DIR, src))
+    dry = resample(dry, src_sr)
+    dry = dry - float(np.mean(dry))
+    dry = normalize(dry, 0.95)
+
+    outputs: list[str] = []
+    for index in range(variants):
+        rng = np.random.default_rng(hash((name, index)) & 0xFFFFFFFF)
+        ir_left = make_ir(tail_s, rng)
+        ir_right = make_ir(tail_s, rng)
+
+        wet_l = fft_convolve(dry, ir_left)[: len(dry) + int(tail_s * SR)]
+        wet_r = fft_convolve(dry, ir_right)[: len(dry) + int(tail_s * SR)]
+        wet_l = normalize(wet_l, 1.0)
+        wet_r = normalize(wet_r, 1.0)
+
+        length = len(wet_l)
+        dry_padded = np.zeros(length)
+        dry_padded[: len(dry)] = dry
+
+        boom = add_sub_boom(length, sub_hz, sub_gain, rng)
+
+        # Per-variant micro pitch variation (+-2%) keeps repeated shots alive.
+        pitch = rng.uniform(0.98, 1.02)
+        variant_dry = np.interp(
+            np.arange(int(len(dry_padded) / pitch)) * pitch,
+            np.arange(len(dry_padded)),
+            dry_padded,
+        )
+        if len(variant_dry) < length:
+            variant_dry = np.pad(variant_dry, (0, length - len(variant_dry)))
+        else:
+            variant_dry = variant_dry[:length]
+
+        mix = 0.80 * variant_dry + 0.55 * wet_l + boom
+        left = soft_limit(normalize(mix, 0.92))
+
+        # Right channel: decorrelated tail + tiny Haas delay on the crack.
+        haas = int(0.004 * SR)
+        dry_haas = np.concatenate([np.zeros(haas), variant_dry[:-haas]])
+        mix_r = 0.78 * dry_haas + 0.55 * wet_r + boom
+        right = soft_limit(normalize(mix_r, 0.92))
+
+        stereo = np.stack([left, right], axis=1)
+        stereo = normalize(stereo, 0.89)
+
+        out_name = f"{name}_{index + 1:02d}.wav"
+        out_path = os.path.join(WEAPON_DIR, out_name)
+        write_wav(out_path, stereo)
+        outputs.append(out_path)
+        print(f"  wrote {out_path} ({len(stereo) / SR:.2f}s)")
+    return outputs
+
+
+def build_explosion() -> None:
+    source = os.path.join(BASE_DIR, "explosion.wav")
+    dry, src_sr = read_wav(source)
+    dry = resample(dry, src_sr)
+    dry = normalize(dry - float(np.mean(dry)), 0.95)
+
+    rng = np.random.default_rng(20261216)
+    tail_s = 2.4
+    ir_left = make_ir(tail_s, rng)
+    ir_right = make_ir(tail_s, rng)
+    wet_l = normalize(fft_convolve(dry, ir_left)[: len(dry) + int(tail_s * SR)], 1.0)
+    wet_r = normalize(fft_convolve(dry, ir_right)[: len(dry) + int(tail_s * SR)], 1.0)
+
+    length = len(wet_l)
+    dry_pad = np.zeros(length)
+    dry_pad[: len(dry)] = dry
+    boom = add_sub_boom(length, 34.0, 0.55, rng)
+
+    left = normalize(soft_limit(0.75 * dry_pad + 0.9 * wet_l + boom), 0.94)
+    right = normalize(soft_limit(0.72 * dry_pad + 0.9 * wet_r + boom), 0.94)
+    stereo = normalize(np.stack([left, right], axis=1), 0.95)
+    write_wav(os.path.join(BASE_DIR, "explosion.wav"), stereo)
+    print(f"  wrote {BASE_DIR}/explosion.wav ({len(stereo) / SR:.2f}s)")
+
+
+def main() -> None:
+    print("Rebuilding weapon sounds")
+    for name, (src, tail_s, sub_hz, sub_gain, variants) in WEAPONS.items():
+        print(f"{name}:")
+        build_weapon(name, src, tail_s, sub_hz, sub_gain, variants)
+    print("Rebuilding explosion")
+    build_explosion()
+    print("Done")
+
+
+if __name__ == "__main__":
+    main()

@@ -58,32 +58,14 @@ func material(color: Color, textured := true) -> StandardMaterial3D:
 
 func build(layout: Script) -> void:
 	var env := WorldEnvironment.new()
-	var environment := Environment.new()
-
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.31, 0.55, 0.82)
-	sky_mat.sky_horizon_color = Color(0.74, 0.82, 0.90)
-	sky_mat.sky_curve = 0.12
-	sky_mat.ground_bottom_color = Color(0.55, 0.63, 0.70)
-	sky_mat.ground_horizon_color = Color(0.72, 0.80, 0.86)
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_sky_contribution = 0.9
-	environment.ambient_light_energy = 0.70
-
-	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-	environment.tonemap_exposure = 1.00
-	environment.adjustment_enabled = true
-	environment.adjustment_contrast = 1.12
-	environment.adjustment_saturation = 1.12
-
-	environment.fog_enabled = GameSettings.fog_enabled()
-	environment.fog_light_color = Color(0.62, 0.70, 0.78)
-	environment.fog_density = 0.0014
-	environment.fog_aerial_perspective = 0.35
+	var environment := FRONTLINEWorldEnvironment.make(
+		GameSettings.quality,
+		Color(0.31, 0.55, 0.82),
+		Color(0.74, 0.82, 0.90),
+		Color(0.55, 0.63, 0.70),
+		Color(0.72, 0.80, 0.86),
+		1.0
+	)
 
 	env.environment = environment
 	_environment = environment
@@ -97,8 +79,16 @@ func build(layout: Script) -> void:
 	sun.light_energy = 1.10
 	sun.shadow_enabled = GameSettings.shadows_enabled()
 	sun.directional_shadow_max_distance = GameSettings.shadow_distance()
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_mode = (
+		DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		if GameSettings.quality == GameSettings.QUALITY_HIGH
+		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	)
 	sun.directional_shadow_blend_splits = true
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.4
+	sun.shadow_blur = 1.6
+	sun.directional_shadow_fade_start = 0.85
 	add_child(sun)
 
 	# Построение природной основы для новой сельской карты.

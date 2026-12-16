@@ -6,6 +6,9 @@ extends Node
 const COMBAT_AUDIO = preload("res://scripts/combat_audio.gd")
 
 const CONFIG_PATH := "user://frontline_settings.cfg"
+const QUALITY_LOW := 0
+const QUALITY_MEDIUM := 1
+const QUALITY_HIGH := 2
 const QUALITY_NAMES := ["НИЗКАЯ", "СРЕДНЯЯ", "ВЫСОКАЯ"]
 const HUD_PRESET_NAMES := ["СТАНДАРТ", "КОМПАКТНЫЙ", "РАЗРЕЖЕННЫЙ", "ДЛЯ ЛЕВШИ"]
 
@@ -199,11 +202,13 @@ func apply_video() -> void:
 	match quality:
 		0:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
-			# Мобильный low: меньше пикселей = главный выигрыш на слабых GPU.
-			vp.scaling_3d_scale = 0.55
+			# Низкий пресет: 0.7 вместо 0.55 — картинка остаётся читаемой,
+			# а не «мыльной».
+			vp.scaling_3d_scale = 0.70
 		1:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
-			vp.scaling_3d_scale = 0.90
+			# Средний пресет рендерит почти в натив: 0.9 размывал прицел и HUD.
+			vp.scaling_3d_scale = 0.95
 		_:
 			vp.msaa_3d = Viewport.MSAA_2X
 			vp.scaling_3d_scale = 1.0

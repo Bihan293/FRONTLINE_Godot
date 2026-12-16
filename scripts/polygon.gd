@@ -62,41 +62,16 @@ func _mat(color: Color, textured := false) -> StandardMaterial3D:
 
 func _build_world() -> void:
     var env := WorldEnvironment.new()
-    var environment := Environment.new()
-
-    # Небо с градиентом вместо плоской заливки: даёт мягкий ambient и глубину.
-    var sky_mat := ProceduralSkyMaterial.new()
-    sky_mat.sky_top_color = Color(0.20, 0.36, 0.60)
-    sky_mat.sky_horizon_color = Color(0.68, 0.76, 0.82)
-    sky_mat.sky_curve = 0.15
-    sky_mat.ground_bottom_color = Color(0.10, 0.12, 0.10)
-    sky_mat.ground_horizon_color = Color(0.55, 0.60, 0.55)
-    sky_mat.sun_angle_max = 1.5
-    sky_mat.sun_curve = 0.04
-    var sky := Sky.new()
-    sky.sky_material = sky_mat
-    environment.background_mode = Environment.BG_SKY
-    environment.sky = sky
-    environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    environment.ambient_light_sky_contribution = 1.0
-    environment.ambient_light_energy = 0.76
-
-    # Кинематографичный тонмаппинг и лёгкая цветокоррекция.
-    environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-    environment.tonemap_exposure = 0.86
-    environment.tonemap_white = 6.0
-    environment.adjustment_enabled = true
-    environment.adjustment_brightness = 1.0
-    environment.adjustment_contrast = 1.08
-    environment.adjustment_saturation = 1.18
-
-    # Дальняя дымка смягчает полигон и скрывает границу карты.
-    environment.fog_enabled = GameSettings.fog_enabled()
-    environment.fog_light_color = Color(0.62, 0.70, 0.76)
-    environment.fog_light_energy = 0.9
-    environment.fog_density = 0.0045
-    environment.fog_sky_affect = 0.25
-    environment.fog_aerial_perspective = 0.35
+    # Небо, тонмаппинг, SSAO, Glow и дымка — из общего модуля, чтобы полигон
+    # и боевые карты выглядели в одном ключе.
+    var environment := FRONTLINEWorldEnvironment.make(
+        GameSettings.quality,
+        Color(0.20, 0.36, 0.60),
+        Color(0.68, 0.76, 0.82),
+        Color(0.10, 0.12, 0.10),
+        Color(0.55, 0.60, 0.55),
+        0.86
+    )
 
     env.environment = environment
     _environment = environment

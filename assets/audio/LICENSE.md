@@ -20,3 +20,11 @@ All sound effects in this folder are **CC0 1.0 (public domain)**.
   - License: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
   - Processing: `reload_in.wav` is a mix of a metal impact and a weapon
     switch, normalised to mono 44.1 kHz. Other files are used as shipped.
+
+## Derived weapon variants (`weapons/*_[0-9][0-9].wav`)
+
+All `weapons/<name>_01.wav` … `_03.wav` variants and the rebuilt
+`explosion.wav` are generated from the CC0 sources above by
+`tools/audio/rebuild_sfx.py`. The script only adds synthesized sub-bass,
+a convolved outdoor tail and stereo imaging; the original recording is
+still the source. Output is therefore also **CC0 1.0**.
