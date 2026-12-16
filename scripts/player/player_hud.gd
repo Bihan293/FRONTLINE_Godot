@@ -30,6 +30,8 @@ var pause_menu: FRONTLINEPauseMenu
 @onready var _deploy_button: Button = %DeployButton
 @onready var _menu_button: Button = %MenuButton
 
+var _damage_indicator: FRONTLINEDamageIndicator
+
 var _damage_time := 0.0
 var _blood_timer := 0.0
 var _bodycam_time := 0.0
@@ -39,6 +41,9 @@ func _ready() -> void:
 	_pause_button.pressed.connect(open_pause)
 	_deploy_button.pressed.connect(_on_deploy_pressed)
 	_menu_button.pressed.connect(_on_menu_pressed)
+	_damage_indicator = FRONTLINEDamageIndicator.new()
+	_damage_indicator.name = "DamageIndicator"
+	add_child(_damage_indicator)
 	_apply_mobile_layout()
 
 func setup(parent: Node) -> void:
@@ -91,6 +96,10 @@ func _on_menu_pressed() -> void:
 func set_hud_visible(value: bool) -> void:
 	visible = value
 
+func show_damage_direction(local_dir: Vector3) -> void:
+	if _damage_indicator != null:
+		_damage_indicator.add_direction(local_dir)
+
 func set_health(value: float) -> void:
 	if health_label != null:
 		health_label.text = "HP %d" % int(round(value))
@@ -126,6 +135,10 @@ func set_scope(active: bool) -> void:
 func set_crosshair_visible(value: bool) -> void:
 	if crosshair != null:
 		crosshair.visible = value
+
+func set_crosshair_spread(spread_rad: float, camera_fov: float) -> void:
+	if crosshair != null and crosshair.has_method("set_spread"):
+		crosshair.call("set_spread", spread_rad, camera_fov)
 
 func flash_hit() -> void:
 	if crosshair != null and crosshair.has_method("flash_hit"):

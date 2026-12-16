@@ -19,6 +19,8 @@ const WEAPON_IDS := ["ak47", "mp40", "mosin", "m1911", "shotgun", "ppsh41", "kar
 
 static var _visual_template_cache: Dictionary = {}
 static var _weapon_template_cache: Dictionary = {}
+static var _flash_mesh_cache: SphereMesh = null
+static var _flash_mat_cache: StandardMaterial3D = null
 
 var proc: FRONTLINEProceduralSoldier
 var _visual: Node3D
@@ -126,18 +128,21 @@ func _build_weapon() -> void:
 	_build_muzzle_flash()
 
 func _build_muzzle_flash() -> void:
+	# Один меш и материал на всех ботов: раньше 28 бойцов создавали 28 копий.
+	if _flash_mesh_cache == null:
+		_flash_mesh_cache = SphereMesh.new()
+		_flash_mesh_cache.radius = 0.06
+		_flash_mesh_cache.height = 0.12
+	if _flash_mat_cache == null:
+		_flash_mat_cache = StandardMaterial3D.new()
+		_flash_mat_cache.albedo_color = Color(1.0, 0.78, 0.25)
+		_flash_mat_cache.emission_enabled = true
+		_flash_mat_cache.emission = Color(1.0, 0.6, 0.1)
+		_flash_mat_cache.emission_energy_multiplier = 4.5
+		_flash_mat_cache.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_muzzle_flash = MeshInstance3D.new()
-	var flash_sphere := SphereMesh.new()
-	flash_sphere.radius = 0.06
-	flash_sphere.height = 0.12
-	_muzzle_flash.mesh = flash_sphere
-	var flash_mat := StandardMaterial3D.new()
-	flash_mat.albedo_color = Color(1.0, 0.78, 0.25)
-	flash_mat.emission_enabled = true
-	flash_mat.emission = Color(1.0, 0.6, 0.1)
-	flash_mat.emission_energy_multiplier = 4.5
-	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_muzzle_flash.material_override = flash_mat
+	_muzzle_flash.mesh = _flash_mesh_cache
+	_muzzle_flash.material_override = _flash_mat_cache
 	_muzzle_flash.visible = false
 	_muzzle_node.add_child(_muzzle_flash)
 
@@ -183,6 +188,11 @@ func role_title() -> String:
 			return "ШТУРМ" if is_red else "STURM"
 
 func update_motion(speed: float, running: bool, crouching: bool, prone: bool, reloading: bool) -> void:
+	# Оружие опускается вместе с корпусом: иначе присевший/лежачий бот
+	# держал винтовку на уровне стоячей груди и стрелял из висящего ствола.
+	if _gun_pivot != null:
+		var drop := 0.52 if prone else (0.34 if crouching else 0.0)
+		_gun_pivot.position.y = lerpf(_gun_pivot.position.y, 1.25 - drop, 0.35)
 	if proc == null:
 		return
 	_reloading = reloading

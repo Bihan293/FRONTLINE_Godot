@@ -575,8 +575,10 @@ func _physics_process(delta: float) -> void:
 
 	if _player_hud != null:
 		_player_hud.update(delta, health)
+		if _player_hud.has_method("set_crosshair_spread"):
+			_player_hud.call("set_crosshair_spread", float(_combat.last_spread), camera.fov)
 
-	recoil = recoil.lerp(Vector2.ZERO, clampf(delta * 7.0, 0.0, 1.0))
+	recoil = recoil.lerp(Vector2.ZERO, 1.0 - exp(-delta * 4.5))
 	var target_height := 1.95 if stance == 0 else (1.35 if stance == 1 else 0.70)
 	player_capsule.height = lerpf(player_capsule.height, target_height, clampf(delta * 10.0, 0.0, 1.0))
 	player_collision.position.y = player_capsule.height * 0.5
