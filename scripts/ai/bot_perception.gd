@@ -174,6 +174,12 @@ func _insert_nearest(nodes: Array[Node3D], dists: Array[float], node: Node3D, di
 		nodes.pop_back()
 		dists.pop_back()
 
+## Публичная проверка линии видимости для санитаров и других систем.
+func can_see_actor(actor: Node3D) -> bool:
+	if actor == null or not is_instance_valid(actor):
+		return false
+	return _can_see(actor, _eye_point())
+
 func _can_see(actor: Node3D, eye: Vector3, require_solid_hit := false) -> bool:
 	var space := _owner.get_world_3d().direct_space_state
 	var points := _sample_points(actor)

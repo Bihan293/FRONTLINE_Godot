@@ -89,7 +89,6 @@ func _physics_process(delta: float) -> void:
 	if distance_travelled >= max_distance:
 		queue_free()
 		return
-	_face_velocity()
 
 static var _shared_mesh: BoxMesh = null
 static var _mat_cache: Dictionary = {}

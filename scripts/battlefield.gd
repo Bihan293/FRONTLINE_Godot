@@ -396,8 +396,7 @@ func _on_soldier_killed(victim: FRONTLINESoldierBot, killer_name: String, _weapo
 		"team": v_team,
 		"at": Time.get_ticks_msec() + 7000 + randi_range(-250, 750)
 	})
-	if _reinforcement_queue.size() > 24:
-		_reinforcement_queue.pop_front()
+	# Раньше очередь обрезалась до 24 и старые подкрепления терялись навсегда.
 
 func spawn_weapon_pickup(pos: Vector3, index: int, clip: int, reserve: int, initial_velocity: Vector3 = Vector3.ZERO) -> void:
 	var active_pickups := get_tree().get_nodes_in_group("field_weapon_pickups")

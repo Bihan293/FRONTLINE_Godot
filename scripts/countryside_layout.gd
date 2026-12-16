@@ -658,7 +658,7 @@ static func _add_grass(parent: Node3D, rolling: FastNoiseLite, detail: FastNoise
 	var requested_count := 2300 if detailed else 720
 	var blade_mesh := _make_grass_mesh()
 	var grass := _new_multimesh(parent, "MeadowGrass", blade_mesh, Color(0.39, 0.43, 0.25))
-	(grass.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	(grass.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_BACK
 	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	grass.custom_aabb = AABB(Vector3(-106.0, -1.0, -82.0), Vector3(212.0, 12.0, 164.0))
 	var transforms: Array[Transform3D] = []

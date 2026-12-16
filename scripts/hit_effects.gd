@@ -204,8 +204,6 @@ static func spawn_directional_blood(parent: Node, pos: Vector3, bullet_dir: Vect
 		mist.emitting = true
 		mist.finished.connect(mist.queue_free)
 
-static var _explosion_bass: AudioStreamWAV = null
-
 ## QA-fix TASK-0022: объёмный взрыв — слои огня, ударная волна, дым, осколки,
 ## вспышка, подпалина и низкочастотный «бум». Заменяет «пик и жёлтый шар».
 static func spawn_explosion(parent: Node, pos: Vector3, power := 1.0) -> void:
@@ -355,44 +353,9 @@ static func spawn_explosion(parent: Node, pos: Vector3, power := 1.0) -> void:
 	scorch.global_transform = _surface_transform(Vector3(pos.x, 0.02, pos.z), Vector3.UP, 0.0)
 	_register_decal(scorch)
 
-	# 7) Низкочастотный «бум» — взрыв слышно и телом, а не только ушами.
-	if _explosion_bass == null:
-		_explosion_bass = _make_bass_boom()
-	var boom := AudioStreamPlayer3D.new()
-	boom.stream = _explosion_bass
-	boom.unit_size = 26.0 * power
-	boom.max_distance = 320.0
-	boom.volume_db = 4.0
-	boom.max_polyphony = 1
-	boom.attenuation_model = AudioStreamPlayer3D.ATTENUATION_LOGARITHMIC
-	parent.add_child(boom)
-	boom.global_position = pos
-	boom.play()
-	boom.finished.connect(boom.queue_free)
-
-static func _make_bass_boom() -> AudioStreamWAV:
-	const RATE := 22050
-	var count := int(RATE * 1.1)
-	var data := PackedByteArray()
-	data.resize(count * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5150
-	for i in range(count):
-		var t := float(i) / float(RATE)
-		var env := exp(-t * 3.4)
-		var sub := sin(TAU * 38.0 * t) * 0.65
-		var body := sin(TAU * 64.0 * t) * 0.35 * exp(-t * 6.0)
-		var rumble := rng.randf_range(-1.0, 1.0) * 0.10 * exp(-t * 2.2)
-		var value := int(clampf((sub + body + rumble) * env * 0.95, -1.0, 1.0) * 32767.0)
-		data[i * 2] = value & 0xFF
-		data[i * 2 + 1] = (value >> 8) & 0xFF
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = RATE
-	stream.stereo = false
-	stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
-	stream.data = data
-	return stream
+	# Звук взрыва играет вызывающий код (combat_audio.play_explosion_3d с
+	# запечённым explosion.wav): синтезированный в GDScript «бум» удалён,
+	# он звучал как 8-битная консоль и дублировал настоящий сэмпл.
 
 static func spawn_bullet_hole(parent: Node, pos: Vector3, normal: Vector3) -> void:
 	if parent == null:

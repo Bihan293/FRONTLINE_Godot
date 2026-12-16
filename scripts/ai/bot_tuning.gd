@@ -12,10 +12,10 @@ const LOS_INTERVAL := 0.18
 const TARGET_MEMORY := 4.0
 const ALERT_MEMORY := 9.0
 const PROXIMITY_AWARENESS := 7.0
-const HEARING_RADIUS := 55.0
+const HEARING_RADIUS := 42.0
 const FOV_DOT := 0.25            # ~75° в каждую сторону; вблизи обзор круговой
 const FOV_NEAR_RADIUS := 10.0
-const MAX_CANDIDATES := 2        # сколько ближайших врагов проверяем лучом за скан
+const MAX_CANDIDATES := 4        # сколько ближайших врагов проверяем лучом за скан
 
 # Слои столкновений
 const WORLD_LAYER := 1 << 0

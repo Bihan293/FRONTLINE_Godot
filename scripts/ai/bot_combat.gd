@@ -63,6 +63,15 @@ func start_reload(bot: CharacterBody3D) -> void:
 func try_fire(bot: CharacterBody3D, can_see: bool) -> void:
 	if is_reloading or fire_cooldown > 0.0 or not can_see:
 		return
+	# Не стреляем «из-за спины»: тело должно успеть довернуться к цели.
+	var target = bot.get("current_target")
+	if target is Node3D:
+		var to_target: Vector3 = (target as Node3D).global_position - bot.global_position
+		to_target.y = 0.0
+		var forward := -bot.global_transform.basis.z
+		forward.y = 0.0
+		if to_target.length() > 1.0 and forward.length_squared() > 0.01 and forward.normalized().dot(to_target.normalized()) < 0.94:
+			return
 	if ammo <= 0:
 		start_reload(bot)
 		return

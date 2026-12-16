@@ -291,6 +291,40 @@ def build_bullet_whiz() -> None:
     print(f"  wrote {path} ({len(stereo) / SR:.2f}s)")
 
 
+def build_drone_buzz() -> None:
+    """Small quadcopter motor buzz: detuned blade-pass harmonics plus air noise."""
+    duration = 1.2
+    length = int(duration * SR)
+    t = np.arange(length) / SR
+    rng = np.random.default_rng(424242)
+    out = np.zeros(length)
+    # Four rotors, slightly detuned so the beat never sounds like a pure tone.
+    for index, base in enumerate((176.0, 181.5, 186.0, 192.0)):
+        phase = 2.0 * np.pi * base * t + rng.uniform(0, 2.0 * np.pi)
+        harmonic = np.sin(phase) * 0.30 + np.sin(phase * 2.0) * 0.20 + np.sin(phase * 3.0) * 0.10
+        flutter = 0.82 + 0.18 * np.sin(2.0 * np.pi * (18.0 + index * 2.3) * t)
+        out += harmonic * flutter
+    noise = rng.normal(0.0, 1.0, length)
+    # Soft low-pass for the rotor wash.
+    wash = np.empty_like(noise)
+    acc = 0.0
+    for i, value in enumerate(noise):
+        acc += 0.08 * (value - acc)
+        wash[i] = acc
+    out = out * 0.20 + wash * 0.55
+    # Fade ends slightly so the 1.2 s loop stitches without a click.
+    fade = int(0.02 * SR)
+    out[:fade] *= np.linspace(0.0, 1.0, fade)
+    out[-fade:] *= np.linspace(1.0, 0.0, fade)
+    mono = normalize(soft_limit(out, 1.0), 0.72)
+    left = mono
+    right = normalize(soft_limit(out * 0.94 + np.roll(out, 37) * 0.06, 1.0), 0.72)
+    stereo = normalize(np.stack([left, right], axis=1), 0.72)
+    path = os.path.join(BASE_DIR, "drone_buzz.wav")
+    write_wav(path, stereo)
+    print(f"  wrote {path} ({len(stereo) / SR:.2f}s)")
+
+
 def main() -> None:
     print("Rebuilding weapon sounds")
     for name, (src, tail_s, sub_hz, sub_gain, variants) in WEAPONS.items():
@@ -301,6 +335,8 @@ def main() -> None:
     print("Rebuilding ambience")
     build_distant_artillery()
     build_bullet_whiz()
+    print("Rebuilding drone buzz")
+    build_drone_buzz()
     print("Done")
 
 

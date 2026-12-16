@@ -177,7 +177,7 @@ func shoot() -> void:
 		clearance.collide_with_areas = false
 		var blocked := camera.get_world_3d().direct_space_state.intersect_ray(clearance)
 		if not blocked.is_empty():
-			bullet_origin = camera.global_position + pre_aim_dir * 0.25
+			bullet_origin = camera.global_position + pre_recoil_dir * 0.25
 	# The camera ray selects the point the player is aiming at; it never applies
 	# damage. The actual round travels from the muzzle to that point and collides
 	# along its own path, preserving the visible muzzle-to-sight parallax.
@@ -232,7 +232,10 @@ func on_projectile_hit(actor: Node, damage_applied: int, was_alive: bool, _regio
 	var hud = _player.get("_player_hud")
 	if hud != null:
 		hud.call("flash_hit")
-	if was_alive and actor.is_in_group("damageable_actor") and "health" in actor and float(actor.get("health")) <= 0.0:
+	# Бот выходит из damageable_actor в receive_hit, поэтому старую проверку
+	# группы килл-подтверждение пропускало почти всегда.
+	var killable_actor: bool = ("team_name" in actor) or actor.is_in_group("player")
+	if was_alive and killable_actor and "health" in actor and float(actor.get("health")) <= 0.0:
 		# QA-fix TASK-0022: вместо «pew»-джингла — глухой звук попадания.
 		_player.call("_play_sfx", _player.get("sfx_kill"), SFX_HIT_FLESH, -6.0, randf_range(0.72, 0.82))
 		if world != null and world.has_method("add_kill"):

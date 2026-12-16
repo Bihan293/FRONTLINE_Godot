@@ -79,12 +79,14 @@ func build(layout: Script) -> void:
 	sun.light_energy = 1.10
 	sun.shadow_enabled = GameSettings.shadows_enabled()
 	sun.directional_shadow_max_distance = GameSettings.shadow_distance()
+	# Medium/Low: один ортогональный сплит — вдвое больше текселей на метр
+	# и дешевле, чем 2 каскада; High: 2 каскада на 2048-атласе.
 	sun.directional_shadow_mode = (
-		DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		if GameSettings.quality == GameSettings.QUALITY_HIGH
-		else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		else DirectionalLight3D.SHADOW_ORTHOGONAL
 	)
-	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_blend_splits = GameSettings.quality == GameSettings.QUALITY_HIGH
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 1.4
 	sun.shadow_blur = 1.6
@@ -94,7 +96,7 @@ func build(layout: Script) -> void:
 	# Построение природной основы для новой сельской карты.
 	var map_name := MatchState.map_name
 	if map_name == "COUNTRYSIDE":
-		COUNTRYSIDE_LAYOUT.add_world(self, true, true)
+		COUNTRYSIDE_LAYOUT.add_world(self, true, GameSettings.quality > 0)
 	elif map_name == "VILLAGE":
 		VILLAGE_LAYOUT.add_tactical_assets(self, true)
 	for box in layout.boxes():

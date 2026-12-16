@@ -203,6 +203,8 @@ func _cache_map_data() -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
+		velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
 		_apply_gravity(delta)
 		move_and_slide()
 		return
@@ -424,6 +426,8 @@ func _try_heal_nearby_ally() -> void:
 			var other_health: float = float(other.get("health"))
 			var other_dead: bool = bool(other.get("is_dead"))
 			if not other_dead and other_health < 75.0 and global_position.distance_to(other.global_position) <= 6.5:
+				if _perception != null and not _perception.can_see_actor(other):
+					continue
 				other.set("health", minf(MAX_HEALTH, other_health + 25.0))
 				_shout("ПЕРЕВЯЗКА!" if team_name.contains("RED") else "VERBAND!", Color(0.35, 0.92, 0.45))
 				break
@@ -514,15 +518,15 @@ func _combat_behavior(delta: float) -> void:
 		stance = 1 if health < 45.0 else 0
 	else:
 		# Огневой контакт: активный стрейф и огонь из укрытия
-		if suppression > 0.55 and randf() < 0.45:
-			stance = 2 # под плотным огнём залегает
+		if suppression > 0.55 and combat_strafe_dir == Vector3.ZERO:
+			stance = 2 # под плотным огнём залегает только на паузе
 		elif suppression > 0.30 or dist > 18.0:
 			stance = 1 # приседает для стрельбы из укрытия
 		elif dist < 12.0:
 			stance = 0 # в упор встаёт и стрейфит
 		if combat_strafe_dir != Vector3.ZERO:
 			var sdir := combat_strafe_dir
-			var strafe_speed := SPEED_WALK * (0.9 if stance == 0 else 0.55)
+			var strafe_speed := SPEED_WALK * (0.9 if stance == 0 else (0.10 if stance == 2 else 0.55))
 			velocity.x = lerpf(velocity.x, sdir.x * strafe_speed, delta * 6.0)
 			velocity.z = lerpf(velocity.z, sdir.z * strafe_speed, delta * 6.0)
 		else:
@@ -544,9 +548,10 @@ func _combat_behavior(delta: float) -> void:
 			var to_cover := _cover_target - global_position
 			to_cover.y = 0.0
 			if to_cover.length() > 0.8:
-				var cover_dir := to_cover.normalized()
-				velocity.x = lerpf(velocity.x, cover_dir.x * SPEED_WALK * 1.15, clampf(delta * 7.0, 0.0, 1.0))
-				velocity.z = lerpf(velocity.z, cover_dir.z * SPEED_WALK * 1.15, clampf(delta * 7.0, 0.0, 1.0))
+				var cover_dir := _motor.route_direction(self, _cover_target, delta)
+				if cover_dir.length_squared() > 0.01:
+					velocity.x = lerpf(velocity.x, cover_dir.x * SPEED_WALK * 1.15, clampf(delta * 7.0, 0.0, 1.0))
+					velocity.z = lerpf(velocity.z, cover_dir.z * SPEED_WALK * 1.15, clampf(delta * 7.0, 0.0, 1.0))
 				stance = 1
 
 	# Бросок гранаты при подходящей дистанции
@@ -663,6 +668,17 @@ func receive_hit(damage: int, attacker_pos: Vector3, region: String = "chest", a
 	# Поворачиваемся в сторону стрелявшего при неожиданной атаке
 	if _perception != null:
 		_perception.notify_damage(attacker_pos)
+	if current_target != null and _perception != null:
+		var to_att := attacker_pos - global_position
+		to_att.y = 0.0
+		var fwd := -global_transform.basis.z
+		fwd.y = 0.0
+		if to_att.length_squared() > 0.01 and fwd.length_squared() > 0.01 and fwd.normalized().dot(to_att.normalized()) < 0.35:
+			current_target = null
+			_last_target_id = 0
+			_perception.target = null
+			_perception.target_visible = false
+			_perception.last_seen_age = TUNING.TARGET_MEMORY
 	if current_target == null:
 		var to := attacker_pos - global_position
 		rotation.y = atan2(-to.x, -to.z)
@@ -722,8 +738,9 @@ func _die(attacker_pos: Vector3, region: String, killer_name: String) -> void:
 	var w_name: String = w_names[clampi(bot_weapon_index, 0, w_names.size() - 1)]
 	soldier_killed.emit(self, killer_name, w_name)
 
-	# Очистка трупа через 12 секунд: короче окно — меньше нагрузка на групповые сканы.
-	get_tree().create_timer(12.0, false).timeout.connect(func():
+	# Очистка трупа: короче окно — меньше нагрузка на групповые сканы.
+	var corpse_life := 7.0 if GameSettings.quality == 0 else 12.0
+	get_tree().create_timer(corpse_life, false).timeout.connect(func():
 		if is_instance_valid(self):
 			queue_free()
 	)

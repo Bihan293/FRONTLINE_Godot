@@ -11,6 +11,7 @@ signal returned()
 
 const HIT_EFFECTS = preload("res://scripts/hit_effects.gd")
 const SFX_EXPLODE = preload("res://assets/audio/explosion.wav")
+const SFX_DRONE_BUZZ = preload("res://assets/audio/drone_buzz.wav")
 const COMBAT_AUDIO = preload("res://scripts/combat_audio.gd")
 
 const BLAST_DAMAGE := 240.0
@@ -147,7 +148,10 @@ func _physics_process(delta: float) -> void:
 		_feed_refresh_timer -= delta
 		if _feed_refresh_timer <= 0.0:
 			_feed_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-			_feed_refresh_timer = 1.0 / 24.0
+			# Второй проход рендера всего мира на 24 Гц съедал до половины GPU.
+			# 8-10 Гц достаточно для тактического экрана оператора.
+			var feed_hz := 8.0 if GameSettings.quality == 0 else (10.0 if OS.has_feature("mobile") else 14.0)
+			_feed_refresh_timer = 1.0 / feed_hz
 
 	# Физическое перемещение с проверкой коллизий
 	var collision := move_and_collide(velocity * delta)
@@ -374,13 +378,19 @@ func _build_camera() -> void:
 	camera.add_child(drone_listener)
 	_feed_viewport = SubViewport.new()
 	_feed_viewport.name = "ControllerScreenFeed"
-	_feed_viewport.size = Vector2i(480, 270) if not OS.has_feature("mobile") else Vector2i(384, 216)
+	if GameSettings.quality == 0:
+		_feed_viewport.size = Vector2i(192, 108)
+	elif OS.has_feature("mobile"):
+		_feed_viewport.size = Vector2i(256, 144)
+	else:
+		_feed_viewport.size = Vector2i(384, 216)
 	_feed_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_feed_viewport.world_3d = get_world_3d()
 	add_child(_feed_viewport)
 	_feed_camera = Camera3D.new()
 	_feed_camera.name = "FeedCamera"
 	_feed_camera.fov = camera.fov
+	_feed_camera.far = 120.0
 	_feed_camera.cull_mask = camera.cull_mask
 	_feed_viewport.add_child(_feed_camera)
 	_feed_camera.current = true
@@ -392,7 +402,11 @@ func _build_camera() -> void:
 func _build_audio() -> void:
 	_buzz = AudioStreamPlayer3D.new()
 	_buzz.name = "DroneBuzz"
-	_buzz.stream = _make_buzz_stream()
+	var buzz_stream: AudioStreamWAV = SFX_DRONE_BUZZ
+	buzz_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	buzz_stream.loop_begin = 0
+	buzz_stream.loop_end = int(buzz_stream.get_length() * buzz_stream.mix_rate)
+	_buzz.stream = buzz_stream
 	_buzz.unit_size = 7.0
 	_buzz.max_distance = 55.0
 	_buzz.volume_db = -7.0
@@ -400,35 +414,6 @@ func _build_audio() -> void:
 	_buzz.attenuation_model = AudioStreamPlayer3D.ATTENUATION_LOGARITHMIC
 	add_child(_buzz)
 	_buzz.play()
-
-func _make_buzz_stream() -> AudioStreamWAV:
-	const RATE := 22050
-	var length := 0.32
-	var count := int(RATE * length)
-	var data := PackedByteArray()
-	data.resize(count * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7331
-	for i in range(count):
-		var t := float(i) / float(RATE)
-		var saw := 0.0
-		var base := 128.0 + sin(t * 9.0) * 6.0
-		saw += sin(TAU * base * t) * 0.5
-		saw += sin(TAU * base * 2.0 * t) * 0.28
-		saw += sin(TAU * base * 3.03 * t) * 0.14
-		var rotor := rng.randf_range(-1.0, 1.0) * 0.10
-		var value := int(clampf((saw * 0.55 + rotor) * 0.55, -1.0, 1.0) * 32767.0)
-		data[i * 2] = value & 0xFF
-		data[i * 2 + 1] = (value >> 8) & 0xFF
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = RATE
-	stream.stereo = false
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = count
-	stream.data = data
-	return stream
 
 func _build_tether_renderer() -> void:
 	_tether_mesh = MeshInstance3D.new()

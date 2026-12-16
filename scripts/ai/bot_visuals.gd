@@ -48,16 +48,17 @@ func setup(team: String, bot_name: String, weapon_index: int, role: String) -> v
 	_bot_name = bot_name
 	_role = role
 	_weapon_id = WEAPON_IDS[clampi(weapon_index, 0, WEAPON_IDS.size() - 1)]
-	_visual = Node3D.new()
-	_visual.rotation.y = PI
 	var path := RED_SCENE if team.to_upper().contains("RED") else IRON_SCENE
 	var template: Node3D = _visual_template_cache.get(path)
 	if template == null:
 		template = _create_visual_template(path, team.to_upper().contains("RED"))
 		if template == null:
+			_visual = Node3D.new()
+			add_child(_visual)
 			return
 		_visual_template_cache[path] = template.duplicate() as Node3D
 	_visual = template.duplicate() as Node3D
+	_visual.rotation.y = PI
 	add_child(_visual)
 	if _visual.has_method("set_motion"):
 		proc = _visual as FRONTLINEProceduralSoldier
