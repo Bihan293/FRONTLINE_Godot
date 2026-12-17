@@ -254,8 +254,14 @@ func _process(delta: float) -> void:
 	if vp == null:
 		return
 	var base := base_render_scale()
-	if _dyn_frame_avg > 0.024 and _dyn_scale > 0.55:
-		var step := 0.14 if _dyn_frame_avg > 0.042 else 0.09
+	# Цель кадра зависит от лимитера: на low это 30 FPS (33 мс), не считаем
+	# это лагом и не режем разрешение впустую.
+	var target_dt := 1.0 / 60.0
+	if Engine.max_fps > 0:
+		target_dt = 1.0 / float(Engine.max_fps)
+	var slow_threshold := target_dt * 1.45
+	if _dyn_frame_avg > slow_threshold and _dyn_scale > 0.55:
+		var step := 0.14 if _dyn_frame_avg > slow_threshold * 1.6 else 0.09
 		_dyn_scale = maxf(0.55, _dyn_scale - step)
 		vp.scaling_3d_scale = base * _dyn_scale
 		if _dyn_scale <= 0.62 and not _dyn_degraded:
@@ -272,7 +278,7 @@ func _process(delta: float) -> void:
 			if world_env != null:
 				world_env.glow_enabled = false
 				world_env.fog_enabled = false
-	elif _dyn_frame_avg < 0.0145 and _dyn_scale < 1.0:
+	elif _dyn_frame_avg < target_dt * 0.94 and _dyn_scale < 1.0:
 		_dyn_scale = minf(1.0, _dyn_scale + 0.05)
 		vp.scaling_3d_scale = base * _dyn_scale
 
