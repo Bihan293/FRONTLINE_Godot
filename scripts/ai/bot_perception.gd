@@ -134,7 +134,6 @@ func _scan() -> void:
 				best_dist = pdist
 
 	# Ближайшие враги: проверяем лучами не больше MAX_CANDIDATES, а не всех.
-	var max_candidates: int = 2 if GameSettings.quality == 0 else TUNING.MAX_CANDIDATES
 	var nearest: Array[Node3D] = []
 	var nearest_dist: Array[float] = []
 	for node in tree.get_nodes_in_group("bots"):
@@ -179,6 +178,7 @@ func _insert_nearest(nodes: Array[Node3D], dists: Array[float], node: Node3D, di
 		index -= 1
 	nodes.insert(index, node)
 	dists.insert(index, dist)
+	var max_candidates: int = 2 if GameSettings.quality == 0 else TUNING.MAX_CANDIDATES
 	while nodes.size() > max_candidates:
 		nodes.pop_back()
 		dists.pop_back()
