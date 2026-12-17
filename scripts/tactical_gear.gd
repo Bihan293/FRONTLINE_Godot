@@ -125,6 +125,84 @@ static func add_tactical_loadout(root: Node3D, is_red: bool, include_helmet_and_
 	_add_box(root, "Canteen_Flask", Vector3(0.165, 0.88, -0.135), Vector3(0.080, 0.115, 0.055), camo_color)
 	_add_cylinder(root, "Canteen_Cap", Vector3(0.165, 0.945, -0.135), 0.014, 0.014, 0.020, steel_color, Vector3.ZERO)
 
+	# ==========================================================================
+	# 6. КОМАНДНАЯ ПОВЯЗКА НА ЛЕВОМ ПЛЕЧЕ (ЧИТАЕМОСТЬ ФРАКЦИЙ)
+	# ==========================================================================
+	# Красные — красная повязка, Железный легион — синяя. Видна с любой стороны
+	# и не зависит от освещения/камуфляжа модели.
+	var band_color := Color(0.62, 0.10, 0.08) if is_red else Color(0.16, 0.36, 0.62)
+	_add_box(root, "TeamBand_L", Vector3(-0.305, 1.35, 0.0), Vector3(0.160, 0.075, 0.200), band_color)
+
+## Ролевая экипировка бойца (медик, снайпер, радист, гранатомётчик, пулемётчик).
+## Все элементы процедурные, с vertex colors и вливаются в общий skinned-меш
+## бойца — 0 дополнительных draw call.
+static func add_role_gear(root: Node3D, role: String, is_red: bool) -> void:
+	var camo_color := Color(0.24, 0.28, 0.18) if is_red else Color(0.25, 0.26, 0.24)
+	var pouch_color := Color(0.22, 0.26, 0.16) if is_red else Color(0.23, 0.24, 0.22)
+	var dark_poly := Color(0.11, 0.11, 0.12)
+	var steel_color := Color(0.28, 0.30, 0.32)
+	var strap_color := Color(0.16, 0.15, 0.13)
+	var olive := Color(0.28, 0.33, 0.20)
+	var brass := Color(0.72, 0.60, 0.24)
+
+	match role:
+		"MEDIC":
+			# Санитарный ранец с белой нашивкой и красным крестом
+			_add_box(root, "Medic_Pack", Vector3(0.0, 1.24, -0.215), Vector3(0.280, 0.300, 0.130), pouch_color.lightened(0.10))
+			_add_box(root, "Medic_PackFlap", Vector3(0.0, 1.365, -0.218), Vector3(0.290, 0.055, 0.140), dark_poly)
+			_add_box(root, "Medic_Patch", Vector3(0.0, 1.22, -0.284), Vector3(0.140, 0.140, 0.012), Color(0.86, 0.86, 0.82))
+			_add_box(root, "Medic_CrossH", Vector3(0.0, 1.22, -0.292), Vector3(0.100, 0.032, 0.008), Color(0.72, 0.08, 0.06))
+			_add_box(root, "Medic_CrossV", Vector3(0.0, 1.22, -0.292), Vector3(0.032, 0.100, 0.008), Color(0.72, 0.08, 0.06))
+			_add_box(root, "Medic_StrapL", Vector3(-0.115, 1.42, 0.205), Vector3(0.032, 0.220, 0.014), strap_color)
+			_add_box(root, "Medic_StrapR", Vector3(0.115, 1.42, 0.205), Vector3(0.032, 0.220, 0.014), strap_color)
+		"SNIPER":
+			# Маскировочный капюшон и рваная накидка на плечах
+			var leaf_a := Color(0.19, 0.25, 0.14)
+			var leaf_b := Color(0.28, 0.25, 0.15)
+			var leaf_c := Color(0.13, 0.17, 0.10)
+			_add_box(root, "Sniper_Hood_Crown", Vector3(0.0, 1.865, 0.0), Vector3(0.310, 0.060, 0.310), leaf_a)
+			_add_box(root, "Sniper_Hood_Top", Vector3(-0.055, 1.900, 0.045), Vector3(0.120, 0.022, 0.140), leaf_b)
+			_add_box(root, "Sniper_Hood_Top2", Vector3(0.060, 1.895, -0.050), Vector3(0.130, 0.020, 0.110), leaf_c)
+			_add_box(root, "Sniper_Hood_Back", Vector3(0.0, 1.700, -0.155), Vector3(0.300, 0.240, 0.036), leaf_a)
+			_add_box(root, "Sniper_Hood_L", Vector3(-0.160, 1.715, 0.0), Vector3(0.038, 0.200, 0.280), leaf_b)
+			_add_box(root, "Sniper_Hood_R", Vector3(0.160, 1.715, 0.0), Vector3(0.038, 0.200, 0.280), leaf_c)
+			_add_box(root, "Sniper_Mantle_Back", Vector3(0.0, 1.400, -0.165), Vector3(0.400, 0.300, 0.050), leaf_a)
+			_add_box(root, "Sniper_Mantle_L", Vector3(-0.275, 1.505, 0.0), Vector3(0.160, 0.055, 0.300), leaf_b)
+			_add_box(root, "Sniper_Mantle_R", Vector3(0.275, 1.505, 0.0), Vector3(0.160, 0.055, 0.300), leaf_c)
+			_add_box(root, "Sniper_Mantle_L2", Vector3(-0.200, 1.430, 0.195), Vector3(0.150, 0.170, 0.030), leaf_c)
+			_add_box(root, "Sniper_Mantle_R2", Vector3(0.200, 1.430, 0.195), Vector3(0.150, 0.170, 0.030), leaf_a)
+		"RADIO_OPERATOR":
+			# Ранец радиостанции с длинным штырем и гарнитурой на груди
+			_add_box(root, "Radio_Pack", Vector3(0.0, 1.27, -0.220), Vector3(0.250, 0.330, 0.130), olive)
+			_add_box(root, "Radio_Unit", Vector3(0.0, 1.450, -0.220), Vector3(0.200, 0.055, 0.110), dark_poly)
+			_add_cylinder(root, "Radio_Whip", Vector3(0.085, 1.820, -0.235), 0.006, 0.006, 0.740, dark_poly, Vector3.ZERO)
+			_add_box(root, "Radio_StrapL", Vector3(-0.110, 1.40, 0.205), Vector3(0.034, 0.260, 0.014), camo_color)
+			_add_box(root, "Radio_StrapR", Vector3(0.110, 1.40, 0.205), Vector3(0.034, 0.260, 0.014), camo_color)
+			_add_box(root, "Radio_Handset", Vector3(-0.105, 1.41, 0.222), Vector3(0.045, 0.100, 0.024), dark_poly)
+		"ANTI_ARMOR", "ANTI_TANK":
+			# Запасная пусковая труба за спиной по диагонали + ремни
+			var tilt := Vector3(0.12, 0.0, 0.52)
+			var dir := Basis.from_euler(tilt) * Vector3.UP
+			var tube_center := Vector3(0.04, 1.17, -0.215)
+			_add_cylinder(root, "AT_Tube", tube_center, 0.030, 0.030, 0.860, olive, tilt)
+			_add_cylinder(root, "AT_Warhead", tube_center + dir * 0.470, 0.066, 0.028, 0.120, Color(0.24, 0.29, 0.17), tilt)
+			_add_box(root, "AT_StrapUpper", Vector3(0.0, 1.445, 0.205), Vector3(0.300, 0.032, 0.014), strap_color)
+			_add_box(root, "AT_StrapLower", Vector3(0.0, 1.20, 0.205), Vector3(0.300, 0.032, 0.014), strap_color)
+		"GUNNER":
+			# Пулемётная лента через грудь и короб под патроны на правом бедре
+			var count := 10
+			for i in range(count):
+				var t := float(i) / float(count - 1)
+				var px := lerpf(-0.155, 0.170, t)
+				var py := lerpf(1.500, 1.130, t)
+				var pz := lerpf(0.208, 0.196, t)
+				var col := brass if i % 2 == 0 else dark_poly
+				_add_box(root, "AmmoStrap_" + str(i), Vector3(px, py, pz), Vector3(0.038, 0.030, 0.014), col)
+			_add_box(root, "AmmoBox_Body", Vector3(0.215, 0.865, 0.070), Vector3(0.110, 0.150, 0.100), olive)
+			_add_box(root, "AmmoBox_Lid", Vector3(0.215, 0.945, 0.070), Vector3(0.116, 0.024, 0.106), dark_poly)
+		_:
+			pass
+
 # ==============================================================================
 # ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ГЕНЕРАЦИИ ГЕОМЕТРИИ С ВЕРТЕКСНЫМИ ЦВЕТАМИ
 # ==============================================================================
