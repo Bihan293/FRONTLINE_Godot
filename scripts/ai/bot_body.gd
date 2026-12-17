@@ -38,7 +38,14 @@ func projectile_rids() -> Array[RID]:
 
 ## Хитбоксы должны ехать вместе с телом: раньше присевший бот получал пули
 ## в стоячую голову, а визуально сидел на корточках.
+var _applied_stance := -1
+
 func apply_stance(stance: int) -> void:
+	# Раньше это вызывалось каждый физический тик и трогало Area3D-хитбоксы
+	# даже без смены стойки — лишние обновления физики у каждого бота.
+	if stance == _applied_stance:
+		return
+	_applied_stance = stance
 	var drop: float = STANCE_DROP[clampi(stance, 0, STANCE_DROP.size() - 1)]
 	for area in hitboxes:
 		if not is_instance_valid(area):
