@@ -37,6 +37,14 @@ var hud_preset: int = 0
 var hud_scale: float = 1.0
 var hud_button_offsets: Dictionary = {}
 
+# Динамическое разрешение на мобилках: при просадках ниже ~42 FPS снижаем
+# масштаб рендера 3D, при устойчивых 60+ плавно возвращаем. Это спасает от
+# «жёстких лагов» на телефонах, которые не тянут выбранный пресет.
+var _dyn_scale := 1.0
+var _dyn_frame_avg := 1.0 / 60.0
+var _dyn_timer := 0.0
+var _dyn_degraded := false
+
 func _ready() -> void:
 	COMBAT_AUDIO.ensure_audio_buses()
 	load_settings()
@@ -57,9 +65,9 @@ func load_settings() -> void:
 		hud_scale = clampf(float(cfg.get_value("hud", "scale", 1.0)), 0.70, 1.40)
 		hud_button_offsets = cfg.get_value("hud", "offsets", {})
 	else:
-		# На мобилках по умолчанию средний пресет: заметно быстрее High,
-		# но без «мыла» низкого разрешения.
-		quality = 1
+		# На мобилках по умолчанию низкий пресет: после перехода на 60 Гц
+		# физики и полноценные материалы средний ронял FPS на слабых GPU.
+		quality = 0 if OS.has_feature("mobile") else 1
 		master_volume = 0.8
 		sfx_volume = 0.90
 		ambience_volume = 0.75
@@ -197,30 +205,86 @@ func _apply_bus_volume(bus_name: StringName, linear_val: float) -> void:
 	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(linear_val, 0.001)))
 	AudioServer.set_bus_mute(bus, linear_val <= 0.001)
 
+func base_render_scale() -> float:
+	var mobile := OS.has_feature("mobile")
+	match quality:
+		0:
+			return 0.68
+		1:
+			return 0.84 if mobile else 0.95
+		_:
+			return 1.0
+
 func apply_video() -> void:
 	var vp := get_viewport()
 	if vp == null:
 		return
+	_dyn_scale = 1.0
+	_dyn_degraded = false
+	_dyn_frame_avg = 1.0 / 60.0
+	vp.scaling_3d_scale = base_render_scale()
 	match quality:
 		0:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
-			# Низкий пресет: 0.7 вместо 0.55 — картинка остаётся читаемой,
-			# а не «мыльной».
-			vp.scaling_3d_scale = 0.70
+			vp.anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED
+			RenderingServer.directional_shadow_atlas_set_size(512, true)
 		1:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
-			# Средний пресет рендерит почти в натив: 0.9 размывал прицел и HUD.
-			vp.scaling_3d_scale = 0.95
+			vp.anisotropic_filtering_level = Viewport.ANISOTROPY_2X
+			RenderingServer.directional_shadow_atlas_set_size(1024, true)
 		_:
-			vp.msaa_3d = Viewport.MSAA_2X
-			vp.scaling_3d_scale = 1.0
+			vp.msaa_3d = Viewport.MSAA_2X if not OS.has_feature("mobile") else Viewport.MSAA_DISABLED
+			vp.anisotropic_filtering_level = Viewport.ANISOTROPY_4X
+			RenderingServer.directional_shadow_atlas_set_size(2048, true)
+
+## Адаптивное разрешение: только в реальном матче на мобилке, не в тестах.
+func _process(delta: float) -> void:
+	if not OS.has_feature("mobile"):
+		return
+	if get_tree() == null or get_tree().paused or DisplayServer.get_name() == "headless":
+		return
+	if delta > 0.25:
+		return
+	_dyn_frame_avg = lerpf(_dyn_frame_avg, delta, 0.08)
+	_dyn_timer += delta
+	if _dyn_timer < 1.0:
+		return
+	_dyn_timer = 0.0
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var base := base_render_scale()
+	if _dyn_frame_avg > 0.024 and _dyn_scale > 0.55:
+		var step := 0.14 if _dyn_frame_avg > 0.042 else 0.09
+		_dyn_scale = maxf(0.55, _dyn_scale - step)
+		vp.scaling_3d_scale = base * _dyn_scale
+		if _dyn_scale <= 0.62 and not _dyn_degraded:
+			_dyn_degraded = true
+			# Последний рубеж: выключаем полноэкранные пост-эффекты.
+			var world_env: Environment = null
+			var world := vp.find_world_3d()
+			if world != null:
+				world_env = world.environment
+			if world_env == null:
+				var wenv_node := get_tree().root.find_child("WorldEnvironment", true, false) as WorldEnvironment
+				if wenv_node != null:
+					world_env = wenv_node.environment
+			if world_env != null:
+				world_env.glow_enabled = false
+				world_env.fog_enabled = false
+	elif _dyn_frame_avg < 0.0145 and _dyn_scale < 1.0:
+		_dyn_scale = minf(1.0, _dyn_scale + 0.05)
+		vp.scaling_3d_scale = base * _dyn_scale
 
 func apply_frame_limit() -> void:
-	# Физика и прицел всегда 60 Гц: на 30 Гц обзор отставал от пальца, а
-	# автоматический огонь квантовался по 33 мс. Низкий пресет экономит
-	# на разрешении 3D, тенях и эффектах, а не на плавности управления.
-	Engine.max_fps = 60
-	Engine.physics_ticks_per_second = 60
+	# На низком пресете возвращаем 30 Гц: 60 Гц физики на 14 ботах и 40+
+	# объектах грело телефон и роняло кадры. Средний/высокий — 60 Гц.
+	if quality == 0:
+		Engine.max_fps = 30
+		Engine.physics_ticks_per_second = 30
+	else:
+		Engine.max_fps = 60
+		Engine.physics_ticks_per_second = 60
 
 ## Интервал пересчёта скелета на дистанции. 0 — каждый кадр, -1 — не анимировать.
 func bot_animation_interval(distance: float) -> float:
@@ -267,6 +331,20 @@ func view_distance() -> float:
 
 func bot_lod_near() -> float:
 	return 22.0 if quality == 0 else 40.0
+
+func max_decals() -> int:
+	if quality == 0:
+		return 8
+	if quality == 1:
+		return 14 if OS.has_feature("mobile") else 28
+	return 40
+
+func bullet_cap() -> int:
+	if quality == 0:
+		return 64
+	if quality == 1:
+		return 110 if OS.has_feature("mobile") else 160
+	return 192
 
 func bot_lod_far() -> float:
 	return 45.0 if quality == 0 else 75.0

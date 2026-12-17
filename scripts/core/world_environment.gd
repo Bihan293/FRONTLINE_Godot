@@ -60,7 +60,9 @@ static func make(
 	# Glow: вспышки выстрелов, взрывы и диск солнца получают «дорогой» ореол.
 	# На низком пресете выключен: bloom — это полноэкранные проходы, а телефон
 	# на этом пресете и без него упирается в fillrate.
-	environment.glow_enabled = quality > QUALITY_LOW
+	# На мобилке средний пресет тоже без bloom: в Compatibility это несколько
+	# полноэкранных проходов, которые съедают кадры на телефонах.
+	environment.glow_enabled = quality == QUALITY_HIGH or (quality == QUALITY_MEDIUM and not OS.has_feature("mobile"))
 	environment.glow_intensity = 0.60
 	environment.glow_strength = 1.0
 	environment.glow_bloom = 0.05
@@ -77,7 +79,7 @@ static func make(
 	environment.set("glow_levels/6", 0.0)
 	environment.set("glow_levels/7", 0.0)
 
-	environment.fog_enabled = GameSettings.fog_enabled()
+	environment.fog_enabled = GameSettings.fog_enabled() and not (OS.has_feature("mobile") and quality == QUALITY_LOW)
 	environment.fog_light_color = Color(0.62, 0.70, 0.78)
 	environment.fog_light_energy = 0.9
 	environment.fog_sun_scatter = 0.15

@@ -426,8 +426,7 @@ func _on_bullet_exited() -> void:
 func can_spawn_bullet() -> bool:
 	if is_game_over:
 		return false
-	var cap := 96 if GameSettings.quality == 0 else MAX_ACTIVE_BULLETS
-	return _active_bullets < cap
+	return _active_bullets < GameSettings.bullet_cap()
 
 func spawn_bullet_projectile(start_pos: Vector3, direction: Vector3, speed: float, damage: int, range_m: float, owner_name: String, owner_team: String, owner: Node, damage_to_player := 0) -> bool:
 	if not can_spawn_bullet():

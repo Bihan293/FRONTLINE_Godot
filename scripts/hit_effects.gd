@@ -150,7 +150,8 @@ static func spawn_directional_blood(parent: Node, pos: Vector3, bullet_dir: Vect
 		main_pool.rotate_y(randf_range(0.0, TAU))
 		main_pool.scale = Vector3(randf_range(1.5, 2.1), 1.0, randf_range(1.4, 2.0))
 		_register_decal(main_pool)
-		for splash_index in range(3):
+		# На низком пресете без боковых клякс: меньше прозрачных квадов.
+		for splash_index in range(0 if GameSettings.quality == 0 else 3):
 			var angle := randf_range(0.0, TAU)
 			var radius := randf_range(0.55, 1.35)
 			var spot := MeshInstance3D.new()
@@ -190,7 +191,7 @@ static func spawn_directional_blood(parent: Node, pos: Vector3, bullet_dir: Vect
 		particles.finished.connect(particles.queue_free)
 
 	# Мелкая кровавая взвесь вокруг раны (на low пропускаем: второй эмиттер).
-	var mist := _make_particles(ground_parent, pos + normal * 0.15, normal, false) if GameSettings.quality > 0 else null
+	var mist := _make_particles(ground_parent, pos + normal * 0.15, normal, false) if GameSettings.quality > 1 else null
 	if mist != null:
 		mist.amount = 10
 		mist.initial_velocity_min = 0.2
@@ -404,9 +405,11 @@ static func spawn_bullet_hole(parent: Node, pos: Vector3, normal: Vector3) -> vo
 	decal.scale = Vector3(0.24, 1.0, 0.24)
 	_register_decal(decal)
 
+	if GameSettings.quality == 0:
+		return
 	var particles := _make_particles(parent, pos, normal, true)
 	if particles != null:
-		particles.amount = 12
+		particles.amount = 12 if GameSettings.quality > 1 and not OS.has_feature("mobile") else 6
 		particles.initial_velocity_min = 0.6
 		particles.initial_velocity_max = 1.8
 		particles.spread = 65.0
@@ -472,7 +475,7 @@ static func _surface_transform(pos: Vector3, normal: Vector3, offset: float) -> 
 static func _register_decal(decal: MeshInstance3D) -> void:
 	_decals.append(decal)
 	# На низком пресете держим меньше декалей (draw calls + overdraw на телефоне).
-	var max_decals := 12 if GameSettings.quality == 0 else 60
+	var max_decals := GameSettings.max_decals()
 	while _decals.size() > max_decals:
 		var old = _decals.pop_front()
 		if old != null and is_instance_valid(old):
