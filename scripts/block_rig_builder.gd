@@ -103,6 +103,11 @@ static func merge_rigged_model(skeleton: Skeleton3D, excluded_bones: Array = [],
 	var root := skeleton.get_parent()
 	if excluded_bones.is_empty() and only_bones.is_empty() and root is Node:
 		cache_key = (root as Node).scene_file_path
+		# Варианты экипировки (роль/фракция) используют одну GLB-модель —
+		# добавляем ключ варианта, чтобы не переиспользовать чужой merged-меш.
+		var variant := str((root as Node).get_meta("merged_variant", ""))
+		if variant != "":
+			cache_key += "|" + variant
 	if cache_key != "" and _merged_cache.has(cache_key) and _merged_skin_cache.has(cache_key):
 		var inst_cached := MeshInstance3D.new()
 		inst_cached.name = "MergedSoldier"
@@ -184,7 +189,11 @@ static func merge_rigged_model(skeleton: Skeleton3D, excluded_bones: Array = [],
 						part.name.find("Lens") >= 0 or part.name.find("Radio") >= 0 or
 						part.name.find("Buckle") >= 0 or part.name.find("Holster") >= 0 or
 						part.name.find("Helmet") >= 0 or part.name.find("Canteen") >= 0 or
-						part.name.find("Mag_Top") >= 0 or part.name.find("Cross") >= 0
+						part.name.find("Mag_Top") >= 0 or part.name.find("Cross") >= 0 or
+						part.name.find("TeamBand") >= 0 or part.name.find("Medic_") >= 0 or
+						part.name.find("Sniper_") >= 0 or part.name.find("Radio_") >= 0 or
+						part.name.find("AT_") >= 0 or part.name.find("AmmoStrap") >= 0 or
+						part.name.find("AmmoBox") >= 0
 					)
 					var fabric := not is_gear and attachment.bone_name in [
 						"Hips", "Chest",
@@ -351,9 +360,13 @@ static func _ensure_normals(parts: Array[MeshInstance3D]) -> void:
 		part.mesh = fixed
 
 static func _part_bone(part_name: String) -> String:
-	if part_name.find("Helmet") >= 0:
+	if part_name.find("TeamBand") >= 0:
+		return "LeftUpperArm"
+	if part_name.find("Helmet") >= 0 or part_name.find("Sniper_Hood") >= 0:
 		return "Head"
-	if part_name.find("Body_Armor") >= 0 or part_name.find("Chest_") >= 0 or part_name.find("Body_Camera") >= 0 or part_name.find("Tactical_Radio") >= 0:
+	if part_name.find("AmmoBox") >= 0:
+		return "Hips"
+	if part_name.find("Body_Armor") >= 0 or part_name.find("Chest_") >= 0 or part_name.find("Body_Camera") >= 0 or part_name.find("Tactical_Radio") >= 0 or part_name.find("Medic_") >= 0 or part_name.find("Sniper_Mantle") >= 0 or part_name.find("Radio_") >= 0 or part_name.find("AT_") >= 0 or part_name.find("AmmoStrap") >= 0:
 		return "Chest"
 	if part_name.find("Duty_Belt") >= 0 or part_name.find("Side_Holster") >= 0 or part_name.find("Grenade_Pouch") >= 0 or part_name.find("Tactical_IFAK") >= 0 or part_name.find("Canteen") >= 0 or part_name.find("Belt_") >= 0:
 		return "Hips"

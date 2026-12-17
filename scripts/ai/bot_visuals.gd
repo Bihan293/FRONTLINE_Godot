@@ -51,14 +51,15 @@ func setup(team: String, bot_name: String, weapon_index: int, role: String) -> v
 	_role = role
 	_weapon_id = WEAPON_IDS[clampi(weapon_index, 0, WEAPON_IDS.size() - 1)]
 	var path := RED_SCENE if team.to_upper().contains("RED") else IRON_SCENE
-	var template: Node3D = _visual_template_cache.get(path)
+	var cache_key := path + "|" + role
+	var template: Node3D = _visual_template_cache.get(cache_key)
 	if template == null:
-		template = _create_visual_template(path, team.to_upper().contains("RED"))
+		template = _create_visual_template(path, team.to_upper().contains("RED"), role)
 		if template == null:
 			_visual = Node3D.new()
 			add_child(_visual)
 			return
-		_visual_template_cache[path] = template.duplicate() as Node3D
+		_visual_template_cache[cache_key] = template.duplicate() as Node3D
 	_visual = template.duplicate() as Node3D
 	_visual.rotation.y = PI
 	add_child(_visual)
@@ -72,7 +73,7 @@ func setup(team: String, bot_name: String, weapon_index: int, role: String) -> v
 	_build_label()
 	_build_audio()
 
-func _create_visual_template(path: String, is_red: bool) -> Node3D:
+func _create_visual_template(path: String, is_red: bool, role: String) -> Node3D:
 	var visual := Node3D.new()
 	visual.rotation.y = PI
 	var packed = load(path)
@@ -81,6 +82,8 @@ func _create_visual_template(path: String, is_red: bool) -> Node3D:
 		return null
 	var model = packed.instantiate()
 	TACTICAL_GEAR.add_tactical_loadout(model, is_red, true)
+	TACTICAL_GEAR.add_role_gear(model, role, is_red)
+	model.set_meta("merged_variant", ("red_" if is_red else "iron_") + role)
 	visual.add_child(model)
 	var skeleton := BLOCK_RIG_BUILDER.rig_model(model)
 	if skeleton is Skeleton3D:

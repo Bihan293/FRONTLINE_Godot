@@ -105,6 +105,15 @@ static func make_weapon(weapon_id: String) -> Node3D:
 
 			# Планка Коновалова и цилиндрический намушник (sight_y = 0.060)
 			_add_iron_sights(root, -0.16, -0.70, 0.060, 0.0035, 0.0026, 0.010, true, steel)
+
+			# Снайперский прицел ПУ: кронштейн, кольца и оптическая труба
+			_add_box(root, "ScopeBase", Vector3(0.0, 0.050, -0.09), Vector3(0.018, 0.022, 0.110), dark)
+			_add_box(root, "ScopeRingF", Vector3(0.0, 0.066, -0.145), Vector3(0.024, 0.034, 0.016), steel)
+			_add_box(root, "ScopeRingR", Vector3(0.0, 0.066, -0.035), Vector3(0.024, 0.034, 0.016), steel)
+			_add_cylinder_ex(root, "ScopeTube", Vector3(0.0, 0.080, -0.09), 0.012, 0.012, 0.240, dark, Vector3(PI * 0.5, 0.0, 0.0))
+			_add_cylinder_ex(root, "ScopeObjective", Vector3(0.0, 0.080, -0.220), 0.017, 0.013, 0.038, dark, Vector3(PI * 0.5, 0.0, 0.0))
+			_add_cylinder_ex(root, "ScopeEyepiece", Vector3(0.0, 0.080, 0.040), 0.015, 0.013, 0.030, dark, Vector3(PI * 0.5, 0.0, 0.0))
+			_add_cylinder_ex(root, "ScopeTurret", Vector3(0.0, 0.096, -0.09), 0.007, 0.007, 0.014, steel, Vector3.ZERO)
 			muzzle_y = 0.025
 			muzzle_z = -0.74
 
