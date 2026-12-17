@@ -226,15 +226,12 @@ func apply_video() -> void:
 	match quality:
 		0:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
-			vp.anisotropic_filtering_level = 0
 			RenderingServer.directional_shadow_atlas_set_size(512, true)
 		1:
 			vp.msaa_3d = Viewport.MSAA_DISABLED
-			vp.anisotropic_filtering_level = 1
 			RenderingServer.directional_shadow_atlas_set_size(1024, true)
 		_:
 			vp.msaa_3d = Viewport.MSAA_2X if not OS.has_feature("mobile") else Viewport.MSAA_DISABLED
-			vp.anisotropic_filtering_level = 2
 			RenderingServer.directional_shadow_atlas_set_size(2048, true)
 
 ## Адаптивное разрешение: только в реальном матче на мобилке, не в тестах.
