@@ -21,6 +21,7 @@ const STREET_Z := [-56.0, -28.0, 0.0, 28.0, 56.0]
 static var _height_noise_cache: Array[FastNoiseLite] = []
 static var _city_geometry_cache: Array[Dictionary] = []
 static var _site_geometry_cache: Dictionary = {}
+static var _foundation_rects: Array[Dictionary] = []
 
 static func map_dimensions() -> Vector2:
 	return Vector2(MAP_WIDTH, MAP_DEPTH)
@@ -123,6 +124,13 @@ static func _height_at(x: float, z: float, rolling: FastNoiseLite, detail: FastN
 	if plot_distance < 2.2:
 		var plot_blend := 1.0 - _smoothstep(1.0, 2.2, plot_distance)
 		ground = lerpf(ground, 0.28, plot_blend * 0.94)
+	# Крупные здания (больница, школа, ТЦ, супермаркет) шире участка 18×18:
+	# выравниваем грунт по реальному пятну застройки, иначе углы фундамента
+	# утопают в склоне или висят над землёй.
+	var foundation_distance := _foundation_distance(x, z)
+	if foundation_distance < 3.2:
+		var foundation_blend := 1.0 - _smoothstep(0.8, 3.2, foundation_distance)
+		ground = lerpf(ground, 0.28, foundation_blend * 0.98)
 
 	# Обе стартовые линии выровнены для появления бойцов на одной высоте.
 	if absf(x) < 28.0 and absf(absf(z) - 74.0) < 5.0:
@@ -159,6 +167,34 @@ static func _distance_to_segment(x: float, z: float, a: Vector2, b: Vector2) -> 
 		return point.distance_to(a)
 	var t := clampf((point - a).dot(segment) / length_sq, 0.0, 1.0)
 	return point.distance_to(a + segment * t)
+
+static func _foundation_rects_cached() -> Array[Dictionary]:
+	if not _foundation_rects.is_empty():
+		return _foundation_rects
+	for site in _building_sites():
+		var info := BUILDING_PACK.get_building_info(str(site.type))
+		var half_w := float(info.get("width", 12.0)) * 0.5
+		var half_l := float(info.get("length", 10.0)) * 0.5
+		if absf(sin(deg_to_rad(float(site.get("rotation", 0.0))))) > 0.5:
+			var tmp := half_w
+			half_w = half_l
+			half_l = tmp
+		_foundation_rects.append({
+			"x": float(site.x),
+			"z": float(site.z),
+			"half_w": half_w,
+			"half_l": half_l,
+		})
+	return _foundation_rects
+
+## Расстояние от точки до прямоугольника фундамента ближайшего здания.
+static func _foundation_distance(x: float, z: float) -> float:
+	var best := INF
+	for pad in _foundation_rects_cached():
+		var dx := maxf(absf(x - float(pad.x)) - float(pad.half_w), 0.0)
+		var dz := maxf(absf(z - float(pad.z)) - float(pad.half_l), 0.0)
+		best = minf(best, Vector2(dx, dz).length())
+	return best
 
 static func _plot_distance(x: float, z: float) -> float:
 	var best := INF
@@ -235,6 +271,8 @@ static func _add_box_batch(parent: Node3D, node_name: String, boxes: Array[Dicti
 		body.name = node_name + "Collision"
 		var collision := CollisionShape3D.new()
 		var shape := ConcavePolygonShape3D.new()
+		# Стрельба изнутри дома не должна проходить сквозь стены.
+		shape.set_backface_collision_enabled(true)
 		shape.set_faces(collision_faces)
 		collision.shape = shape
 		body.add_child(collision)

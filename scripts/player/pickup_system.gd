@@ -159,4 +159,5 @@ func take_weapon(index: int, clip: int, reserve: int) -> bool:
 		controls.call("reset_aim")
 	_player.call("_equip_weapon_visual")
 	_player.call("_refresh_ammo")
+	_player.call("_refresh_equipment")
 	return true

@@ -115,6 +115,7 @@ func switch_weapon(index: int) -> void:
 		if was_shovel_equipped:
 			_player.call("_equip_weapon_visual")
 			_player.call("_refresh_ammo")
+			_player.call("_refresh_equipment")
 		return
 	if not weapons.switch_to(index):
 		return
@@ -128,6 +129,7 @@ func switch_weapon(index: int) -> void:
 		mount.rotation = Vector3.ZERO
 	_player.call("_equip_weapon_visual")
 	_player.call("_refresh_ammo")
+	_player.call("_refresh_equipment")
 	_player.call("_play_sfx", _player.get("sfx_ui"), SFX_UI, -6.0, 1.0)
 
 ## QA-fix TASK-0022: цикл снаряжения в руке — автомат → пистолет → лопата.
@@ -166,7 +168,7 @@ func cycle_equipment(direction: int) -> void:
 		"shovel":
 			if not shovel_equipped:
 				_player.call("_toggle_shovel")
-	refresh_equipment_icon()
+	_player.call("_refresh_equipment")
 
 func refresh_equipment_icon() -> void:
 	var controls = _player.get("mobile_controls")
@@ -201,7 +203,7 @@ func cycle_weapon(direction: int) -> void:
 		slot = 0
 	slot = posmod(slot + direction, weapons.role_weapon_indices.size())
 	switch_weapon(weapons.role_weapon_indices[slot])
-	refresh_equipment_icon()
+	_player.call("_refresh_equipment")
 
 func select_weapon_slot(slot: int) -> void:
 	if slot < 0 or slot >= weapons.role_weapon_indices.size():
@@ -222,6 +224,7 @@ func toggle_sidearm() -> void:
 		switch_weapon(weapons.last_primary_index)
 	else:
 		switch_weapon(SIDEARM_INDEX)
+	_player.call("_refresh_equipment")
 
 func _normalize_role(role_name: String) -> String:
 	match role_name:

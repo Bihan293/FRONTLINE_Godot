@@ -142,11 +142,14 @@ func set_external_view(enabled: bool) -> void:
     if body_visual == null or not is_instance_valid(body_visual):
         return
     body_visual.set_hide_head(not enabled)
-    if not enabled and torso_mesh != null:
-        torso_mesh.visible = false
+    if not enabled:
+        _set_cuffs_visible(false)
+        if torso_mesh != null:
+            torso_mesh.visible = false
 
 func set_ragdoll(enabled: bool, hit_dir: Vector3 = Vector3.ZERO, is_headshot: bool = false) -> void:
     _death_ragdoll_active = enabled
+    _set_cuffs_visible(false)
     if body_visual == null or not is_instance_valid(body_visual):
         return
     body_visual.set_hide_head(not enabled)
@@ -162,6 +165,7 @@ func _process(_delta: float) -> void:
     if body_visual == null or skeleton == null:
         return
     if _death_ragdoll_active:
+        _set_cuffs_visible(false)
         if torso_mesh != null:
             torso_mesh.visible = true
         return
@@ -174,8 +178,18 @@ func _process(_delta: float) -> void:
     if torso_mesh != null:
         # Торс показываем при взгляде вниз или в режиме внешнего вида (дрон).
         torso_mesh.visible = external_view or (stance == 0 and look_down > 0.55)
+    # В обычном виде от первого лица тело скрыто: не гоняем IK и не показываем
+    # манжеты, иначе поверх view-model рук появляются вторые руки от туловища.
+    if not external_view:
+        _set_cuffs_visible(false)
+        return
     _apply_arm(0)
     _apply_arm(1)
+
+func _set_cuffs_visible(value: bool) -> void:
+    for cuff in _cuffs:
+        if cuff != null and is_instance_valid(cuff):
+            cuff.visible = value
 
 func _apply_arm(side: int) -> void:
     var upper_name := "LeftUpperArm" if side == 0 else "RightUpperArm"
@@ -212,11 +226,8 @@ func _apply_arm(side: int) -> void:
     var q_lower := Quaternion(Vector3.DOWN, (upper_basis.inverse() * d_lower).normalized())
     skeleton.set_bone_pose_rotation(lower, q_lower)
     skeleton.set_bone_pose_rotation(hand, Quaternion.IDENTITY)
-    # В обычном first-person руки почти убираем, чтобы IK-сегменты не лезли
-    # в кадр; во внешнем виде (дрон) возвращаем нормальный масштаб.
-    var arm_scale := Vector3.ONE if external_view else Vector3(0.02, 1.0, 0.02)
-    skeleton.set_bone_pose_scale(upper, arm_scale)
-    skeleton.set_bone_pose_scale(lower, arm_scale)
+    skeleton.set_bone_pose_scale(upper, Vector3.ONE)
+    skeleton.set_bone_pose_scale(lower, Vector3.ONE)
     skeleton.set_bone_pose_scale(hand, Vector3.ONE)
     if side < _cuffs.size():
         var world_target := skeleton.global_transform * target
