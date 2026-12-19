@@ -37,10 +37,11 @@ static func vertex_batch_material() -> StandardMaterial3D:
 	material.albedo_color = Color.WHITE
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true
-	material.roughness = 0.94
-	if GameSettings.quality > 0:
-		material.albedo_texture = detail_texture()
-		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	material.roughness = 0.95
+	# Детальный шум — одна выборка текстуры; включаем и на низком пресете,
+	# иначе на мобилках дома и заборы выглядели плоскими пластиковыми кубами.
+	material.albedo_texture = detail_texture()
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_batch_material = material
 	return _batch_material
 
@@ -59,6 +60,6 @@ static func quad_uv(a: Vector3, b: Vector3, d: Vector3) -> PackedVector2Array:
 static func quad_colors(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, color: Color) -> PackedColorArray:
 	var height := maxf(maxf(a.y, b.y), maxf(c.y, d.y)) - minf(minf(a.y, b.y), minf(c.y, d.y))
 	if absf(normal.y) < 0.5 and height > 0.6:
-		var low := color.darkened(0.20)
+		var low := color.darkened(0.26)
 		return PackedColorArray([low, low, color, color])
 	return PackedColorArray([color, color, color, color])

@@ -63,7 +63,13 @@ func load_settings() -> void:
 		fov = clampf(float(cfg.get_value("video", "fov", 78.0)), MIN_FOV, MAX_FOV)
 		hud_preset = clampi(int(cfg.get_value("hud", "preset", 0)), 0, 3)
 		hud_scale = clampf(float(cfg.get_value("hud", "scale", 1.0)), 0.70, 1.40)
-		hud_button_offsets = cfg.get_value("hud", "offsets", {})
+		hud_button_offsets = {}
+		var raw_offsets = cfg.get_value("hud", "offsets", {})
+		if raw_offsets is Dictionary:
+			for key in raw_offsets.keys():
+				var value = raw_offsets[key]
+				if value is Vector2:
+					hud_button_offsets[str(key)] = value
 	else:
 		# На мобилках по умолчанию низкий пресет: после перехода на 60 Гц
 		# физики и полноценные материалы средний ронял FPS на слабых GPU.
@@ -74,6 +80,7 @@ func load_settings() -> void:
 		hud_preset = 0
 		hud_scale = 1.0
 		hud_button_offsets = {}
+	hud_layout_version += 1
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -96,15 +103,18 @@ func hud_preset_name() -> String:
 func cycle_hud_preset() -> void:
 	hud_preset = (hud_preset + 1) % HUD_PRESET_NAMES.size()
 	hud_button_offsets.clear()
+	hud_layout_version += 1
 	save_settings()
 
 func set_hud_preset(preset_idx: int) -> void:
 	hud_preset = clampi(preset_idx, 0, HUD_PRESET_NAMES.size() - 1)
 	hud_button_offsets.clear()
+	hud_layout_version += 1
 	save_settings()
 
 func set_hud_scale(val: float) -> void:
 	hud_scale = clampf(val, 0.70, 1.40)
+	hud_layout_version += 1
 	save_settings()
 
 func get_hud_button_offset(btn_name: String) -> Vector2:

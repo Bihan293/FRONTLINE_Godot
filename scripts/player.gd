@@ -315,6 +315,9 @@ func _build_weapon() -> void:
 func _equip_weapon_visual() -> void:
 	if _weapon_view == null:
 		return
+	weapon_mesh_visible = true
+	weapon_action_offset = Vector3.ZERO
+	weapon_kick = 0.0
 	var weapon_id := "entrenching_shovel" if is_shovel_equipped else str(_weapon_data().id)
 	_weapon_view.equip(weapon_id, is_shovel_equipped)
 
@@ -708,6 +711,7 @@ func _refresh_health() -> void:
 		_player_hud.set_health(health)
 
 func _refresh_equipment() -> void:
+	_refresh_equipment_icon()
 	if _player_hud == null:
 		return
 	var role_names := {"ASSAULT": "ШТУРМ", "MEDIC": "МЕДИК", "SNIPER": "СНАЙПЕР", "ANTI_TANK": "ПТ", "RADIO_OPERATOR": "РАДИСТ"}

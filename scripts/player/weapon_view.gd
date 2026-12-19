@@ -33,24 +33,33 @@ func attach_arms(arms: FRONTLINEPlayerViewArms) -> void:
 	_view_arms = arms
 
 func equip(weapon_id: String, is_shovel: bool) -> void:
-	if mount == null or _view_arms == null:
+	if mount == null or root == null:
 		return
+	# Старые меши снимаем немедленно: queue_free оставлял прошлое оружие
+	# на кадр и давал «двойной ствол» при переключении.
 	for child in mount.get_children():
+		mount.remove_child(child)
 		child.queue_free()
 	flash = null
 	muzzle = null
+	flash_timer = 0.0
+	mount.rotation = Vector3.ZERO
+	mount.visible = true
+	_rotation_smooth = Vector3.ZERO
+	root.rotation = Vector3.ZERO
 
 	var model: Node3D = WEAPON_MESHES.make_weapon(weapon_id)
 	if model == null:
 		push_error("FRONTLINE: cannot build weapon model " + weapon_id)
 		return
 	mount.add_child(model)
-	mount.visible = true
 
 	if is_shovel:
-		base_position = Vector3(0.10, -0.13, -0.46)
-		aim_position = Vector3(0.02, -0.08, -0.45)
-		_view_arms.set_hand_offsets(Vector3(-0.02, -0.04, -0.24), Vector3(0.01, -0.05, 0.03))
+		base_position = Vector3(0.10, -0.125, -0.40)
+		aim_position = Vector3(0.02, -0.08, -0.38)
+		_reset_view_pose()
+		if _view_arms != null:
+			_view_arms.set_hand_offsets(Vector3(-0.03, -0.05, -0.17), Vector3(0.008, -0.05, 0.03))
 		return
 
 	var muzzle_anchor := model.get_node_or_null("Muzzle") as Node3D
@@ -60,56 +69,64 @@ func equip(weapon_id: String, is_shovel: bool) -> void:
 	muzzle = muzzle_anchor
 	_build_flash(muzzle_anchor)
 
-	var hip_pos := Vector3(0.08, -0.17, -0.52)
-	var aim_pos := Vector3(0.0, -0.092, -0.52)
-	var left_wrist_offset := Vector3(-0.02, -0.03, -0.18)
-	var right_wrist_offset := Vector3(0.01, -0.06, 0.02)
+	var hip_pos := Vector3(0.075, -0.155, -0.44)
+	var aim_pos := Vector3(0.0, -0.070, -0.42)
+	var left_wrist_offset := Vector3(-0.045, -0.050, -0.14)
+	var right_wrist_offset := Vector3(0.008, -0.058, 0.035)
 
 	match weapon_id:
 		"ak47":
-			hip_pos = Vector3(0.08, -0.17, -0.52)
-			aim_pos = Vector3(-0.0045, -0.070, -0.52)
-			left_wrist_offset = Vector3(-0.02, -0.03, -0.18)
-			right_wrist_offset = Vector3(0.01, -0.06, 0.02)
+			hip_pos = Vector3(0.080, -0.160, -0.46)
+			aim_pos = Vector3(-0.0045, -0.070, -0.44)
+			left_wrist_offset = Vector3(-0.044, -0.050, -0.14)
+			right_wrist_offset = Vector3(0.008, -0.058, 0.035)
 		"mp40":
-			hip_pos = Vector3(0.075, -0.16, -0.48)
-			aim_pos = Vector3(0.0, -0.0375, -0.48)
-			left_wrist_offset = Vector3(-0.02, -0.04, -0.14)
-			right_wrist_offset = Vector3(0.01, -0.06, 0.04)
+			hip_pos = Vector3(0.075, -0.155, -0.43)
+			aim_pos = Vector3(0.0, -0.0375, -0.40)
+			left_wrist_offset = Vector3(-0.040, -0.050, -0.11)
+			right_wrist_offset = Vector3(0.008, -0.058, 0.035)
 		"mosin":
-			hip_pos = Vector3(0.09, -0.17, -0.54)
-			aim_pos = Vector3(0.0, -0.030, -0.50)
-			left_wrist_offset = Vector3(-0.02, -0.025, -0.24)
-			right_wrist_offset = Vector3(0.01, -0.06, 0.03)
+			hip_pos = Vector3(0.090, -0.165, -0.46)
+			aim_pos = Vector3(0.0, -0.030, -0.43)
+			left_wrist_offset = Vector3(-0.044, -0.045, -0.17)
+			right_wrist_offset = Vector3(0.008, -0.058, 0.035)
 		"m1911":
-			hip_pos = Vector3(0.05, -0.15, -0.44)
-			aim_pos = Vector3(0.0, -0.023, -0.38)
-			left_wrist_offset = Vector3(-0.03, -0.055, 0.02)
-			right_wrist_offset = Vector3(0.01, -0.055, 0.02)
+			hip_pos = Vector3(0.055, -0.145, -0.40)
+			aim_pos = Vector3(0.0, -0.023, -0.35)
+			left_wrist_offset = Vector3(-0.026, -0.064, 0.0)
+			right_wrist_offset = Vector3(0.006, -0.060, 0.020)
 		"shotgun":
-			hip_pos = Vector3(0.09, -0.18, -0.50)
-			aim_pos = Vector3(0.0, -0.025, -0.46)
-			left_wrist_offset = Vector3(-0.02, -0.04, -0.22)
-			right_wrist_offset = Vector3(0.01, -0.06, 0.03)
+			hip_pos = Vector3(0.085, -0.170, -0.45)
+			aim_pos = Vector3(0.0, -0.025, -0.41)
+			left_wrist_offset = Vector3(-0.044, -0.050, -0.16)
+			right_wrist_offset = Vector3(0.008, -0.058, 0.035)
 		"ppsh41":
-			hip_pos = Vector3(0.08, -0.17, -0.48)
-			aim_pos = Vector3(0.0, -0.026, -0.46)
-			left_wrist_offset = Vector3(-0.02, -0.035, -0.16)
-			right_wrist_offset = Vector3(0.01, -0.06, 0.03)
+			hip_pos = Vector3(0.080, -0.160, -0.43)
+			aim_pos = Vector3(0.0, -0.026, -0.39)
+			left_wrist_offset = Vector3(-0.042, -0.050, -0.12)
+			right_wrist_offset = Vector3(0.008, -0.058, 0.035)
 		"kar98k":
-			hip_pos = Vector3(0.09, -0.17, -0.54)
-			aim_pos = Vector3(0.0, -0.0375, -0.44)
-			left_wrist_offset = Vector3(-0.02, -0.025, -0.24)
-			right_wrist_offset = Vector3(0.01, -0.06, 0.03)
+			hip_pos = Vector3(0.090, -0.165, -0.46)
+			aim_pos = Vector3(0.0, -0.0375, -0.40)
+			left_wrist_offset = Vector3(-0.044, -0.045, -0.16)
+			right_wrist_offset = Vector3(0.008, -0.058, 0.035)
 		"panzerfaust":
-			hip_pos = Vector3(0.14, -0.09, -0.46)
-			aim_pos = Vector3(0.0, -0.044, -0.42)
-			left_wrist_offset = Vector3(-0.03, -0.02, -0.28)
-			right_wrist_offset = Vector3(0.01, 0.03, -0.08)
+			hip_pos = Vector3(0.130, -0.100, -0.42)
+			aim_pos = Vector3(0.0, -0.044, -0.38)
+			left_wrist_offset = Vector3(-0.040, -0.040, -0.18)
+			right_wrist_offset = Vector3(0.008, 0.020, -0.06)
 
 	base_position = hip_pos
 	aim_position = aim_pos
-	_view_arms.set_hand_offsets(left_wrist_offset, right_wrist_offset)
+	_reset_view_pose()
+	if _view_arms != null:
+		_view_arms.set_hand_offsets(left_wrist_offset, right_wrist_offset)
+
+func _reset_view_pose() -> void:
+	if root != null:
+		root.position = base_position
+		root.rotation = Vector3.ZERO
+	_rotation_smooth = Vector3.ZERO
 
 func trigger_flash(duration: float = 0.045) -> void:
 	if flash == null:

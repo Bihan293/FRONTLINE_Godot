@@ -34,6 +34,7 @@ func toggle() -> void:
 		controls.call("reset_aim")
 	_player.call("_equip_weapon_visual")
 	_player.call("_refresh_ammo")
+	_player.call("_refresh_equipment")
 
 func on_button() -> void:
 	if equipped and carried_soil > 0:

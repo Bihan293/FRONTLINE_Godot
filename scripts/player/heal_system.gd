@@ -37,43 +37,40 @@ func build_view() -> void:
 	root.visible = false
 	_camera.add_child(root)
 
-	var sleeve := StandardMaterial3D.new()
-	sleeve.albedo_color = Color(0.20, 0.19, 0.14)
-	sleeve.roughness = 0.95
-
-	# Предплечье, которое перевязываем.
-	var forearm := MeshInstance3D.new()
-	var f_mesh := CylinderMesh.new()
-	f_mesh.top_radius = 0.044
-	f_mesh.bottom_radius = 0.052
-	f_mesh.height = 0.44
-	f_mesh.radial_segments = 8
-	forearm.mesh = f_mesh
-	forearm.material_override = sleeve
-	forearm.position = Vector3(-0.14, -0.30, -0.76)
-	forearm.rotation = Vector3(deg_to_rad(72.0), 0.0, deg_to_rad(-18.0))
-	forearm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(forearm)
-
-	# Рулон бинта (двигается вокруг предплечья).
+	# Рулон бинта (двигается вокруг перевязываемой руки). Саму руку
+	# рисуют общие IK-руки игрока — отдельных цилиндров-дублёров нет.
 	var bandage := Node3D.new()
 	bandage.name = "Bandage"
 	var roll := MeshInstance3D.new()
 	var r_mesh := CylinderMesh.new()
-	r_mesh.top_radius = 0.056
-	r_mesh.bottom_radius = 0.056
-	r_mesh.height = 0.095
-	r_mesh.radial_segments = 10
+	r_mesh.top_radius = 0.050
+	r_mesh.bottom_radius = 0.050
+	r_mesh.height = 0.090
+	r_mesh.radial_segments = 12
 	roll.mesh = r_mesh
 	var bandage_mat := StandardMaterial3D.new()
-	bandage_mat.albedo_color = Color(0.76, 0.72, 0.60)
+	bandage_mat.albedo_color = Color(0.78, 0.74, 0.62)
 	bandage_mat.roughness = 1.0
 	roll.material_override = bandage_mat
+	var inner := MeshInstance3D.new()
+	var i_mesh := CylinderMesh.new()
+	i_mesh.top_radius = 0.022
+	i_mesh.bottom_radius = 0.022
+	i_mesh.height = 0.094
+	i_mesh.radial_segments = 8
+	inner.mesh = i_mesh
+	var core_mat := StandardMaterial3D.new()
+	core_mat.albedo_color = Color(0.48, 0.42, 0.33)
+	core_mat.roughness = 1.0
+	inner.material_override = core_mat
 	roll.rotation = Vector3(deg_to_rad(90.0), 0.0, 0.0)
+	inner.rotation = Vector3(deg_to_rad(90.0), 0.0, 0.0)
 	roll.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bandage.add_child(roll)
-	bandage.position = Vector3(0.0, -0.24, -0.74)
-	bandage.scale = Vector3.ONE * 0.64
+	bandage.add_child(inner)
+	bandage.position = Vector3(0.0, -0.235, -0.50)
+	bandage.scale = Vector3.ONE * 0.72
 	root.add_child(bandage)
 	heal_bandage = bandage
 	heal_view_root = root
@@ -175,19 +172,24 @@ func _update_visual(delta: float) -> void:
 	_player.call("_set_weapon_mesh_visible", false)
 	if heal_view_root != null and is_instance_valid(heal_view_root):
 		heal_view_root.visible = true
-		heal_view_root.position = Vector3(0.0, -0.10 * (1.0 - entry), 0.0)
+		heal_view_root.position = Vector3.ZERO
+	var bandage_pos := Vector3(0.0, -0.235, -0.50)
 	if heal_bandage != null and is_instance_valid(heal_bandage):
 		var t := heal_anim_time
 		# Бинт наматывается по кругу вокруг предплечья.
-		heal_bandage.position = Vector3(
-			0.0 + sin(t * 5.2) * 0.040,
-			-0.24 + cos(t * 4.2) * 0.035,
-			-0.74 + cos(t * 5.2) * 0.015
+		bandage_pos = Vector3(
+			sin(t * 5.2) * 0.028,
+			-0.235 + cos(t * 4.2) * 0.022,
+			-0.50 + cos(t * 5.2) * 0.012
 		)
-		heal_bandage.rotation = Vector3(t * 2.0, t * 1.35, t * 1.7)
-	var right_pos := Vector3(0.30, -0.48, -0.62).lerp(heal_bandage.position + Vector3(0.075, 0.015, 0.01), entry) if heal_bandage != null else Vector3(0.08, -0.22, -0.62)
+		heal_bandage.position = bandage_pos
+		heal_bandage.rotation = Vector3(t * 0.45, t * 1.35, t * 1.7)
+	var left_pos := Vector3(-0.075, -0.285, -0.46).lerp(bandage_pos + Vector3(-0.055, -0.02, 0.015), entry)
+	var left_xf := Transform3D(Basis.from_euler(Vector3(deg_to_rad(-18.0), deg_to_rad(-32.0), deg_to_rad(-8.0))), left_pos)
+	var right_target := bandage_pos + Vector3(0.070, 0.018, 0.010)
+	var right_pos := Vector3(0.24, -0.42, -0.44).lerp(right_target, entry)
 	var right_xf := Transform3D(Basis.from_euler(Vector3(deg_to_rad(-24.0), deg_to_rad(38.0), deg_to_rad(6.0))), right_pos)
-	_player.call("_set_action_hands", right_xf, right_xf, false, true)
+	_player.call("_set_action_hands", left_xf, right_xf, true, true)
 	var hud = _player.get("_player_hud")
 	if hud != null:
 		hud.call("set_heal_progress", clampf(1.0 - heal_timer / HEAL_DURATION, 0.0, 1.0))

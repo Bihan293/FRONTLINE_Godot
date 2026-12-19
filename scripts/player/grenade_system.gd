@@ -22,17 +22,17 @@ const THROW_TIME := 0.34
 const RECOVER_TIME := 0.42
 const WEAPON_LOWER := 0.26
 
-const HOLD_GRENADE_POS := Vector3(0.0, -0.24, -0.63)
-const LOW_GRENADE_POS := Vector3(0.12, -0.44, -0.58)
-const THROW_GRENADE_POS := Vector3(0.0, -0.12, -0.95)
-const LOW_LEFT := Vector3(-0.18, -0.45, -0.60)
-const LOW_RIGHT := Vector3(0.18, -0.43, -0.61)
-const HOLD_LEFT := Vector3(-0.035, -0.17, -0.69)
-const HOLD_RIGHT := Vector3(0.085, -0.28, -0.69)
-const PULL_LEFT := Vector3(-0.21, -0.05, -0.64)
-const BRACE_LEFT := Vector3(-0.10, -0.32, -0.70)
-const THROW_LEFT := Vector3(-0.08, -0.30, -0.84)
-const THROW_RIGHT := Vector3(0.03, -0.13, -0.90)
+const HOLD_GRENADE_POS := Vector3(0.020, -0.235, -0.53)
+const LOW_GRENADE_POS := Vector3(0.110, -0.370, -0.47)
+const THROW_GRENADE_POS := Vector3(0.0, -0.130, -0.74)
+const LOW_LEFT := Vector3(-0.16, -0.34, -0.50)
+const LOW_RIGHT := Vector3(0.15, -0.36, -0.50)
+const HOLD_LEFT := Vector3(-0.030, -0.190, -0.54)
+const HOLD_RIGHT := Vector3(0.075, -0.260, -0.54)
+const PULL_LEFT := Vector3(-0.190, -0.080, -0.52)
+const BRACE_LEFT := Vector3(-0.100, -0.280, -0.55)
+const THROW_LEFT := Vector3(-0.070, -0.240, -0.60)
+const THROW_RIGHT := Vector3(0.030, -0.140, -0.58)
 
 var state: State = State.IDLE
 var grenade_count := 3
@@ -256,11 +256,9 @@ func _tick_recover(delta: float) -> void:
 	if _timer <= 0.0:
 		state = State.IDLE
 		is_held = false
-		_action_active = false
-		_player.call("_set_weapon_action_offset", Vector3.ZERO)
-		_player.call("_set_weapon_mesh_visible", true)
-		_player.call("_clear_action_hands")
 		_has_spawned = false
+		_idle_time = 0.0
+		_finish_action()
 
 func _begin_pin_pull() -> void:
 	if _player == null or bool(_player.get("is_dead")):

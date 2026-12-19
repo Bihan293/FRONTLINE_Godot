@@ -74,12 +74,7 @@ func _small_radius() -> float:
 ## Прямоугольник, свободный от выреза и системных жестов. Кнопки не должны
 ## уезжать под камеру или в нижнюю полосу навигации.
 func _safe_rect() -> Rect2:
-	var screen := Vector2(DisplayServer.screen_get_size())
-	var safe := DisplayServer.get_display_safe_area()
-	if screen.x <= 1.0 or screen.y <= 1.0 or safe.size.x <= 0 or safe.size.y <= 0:
-		return Rect2(Vector2.ZERO, size)
-	var k := Vector2(size.x / screen.x, size.y / screen.y)
-	return Rect2(Vector2(safe.position) * k, Vector2(safe.size) * k)
+	return FRONTLINEHudLayout.safe_rect(size)
 
 var _layout_cache: Dictionary = {}
 var _layout_cache_key := ""
@@ -89,113 +84,8 @@ func _layout() -> Dictionary:
 	if cache_key == _layout_cache_key and not _layout_cache.is_empty():
 		return _layout_cache
 	_layout_cache_key = cache_key
-	var s := size
-	var sc: float = GameSettings.hud_scale
-	var preset: int = GameSettings.hud_preset
-
-	var base: Dictionary = {}
-	if preset == 3:
-		# Левша: джойстик справа, кнопки действий слева (безопасные зоны без наложений)
-		base = {
-			"joy": Vector2(s.x - 170.0 * sc, s.y - 160.0 * sc),
-			"fire": Vector2(130.0 * sc, s.y - 135.0 * sc),
-			"reload": Vector2(120.0 * sc, s.y - 275.0 * sc),
-			"aim": Vector2(120.0 * sc, s.y - 395.0 * sc),
-			"crouch": Vector2(275.0 * sc, s.y - 125.0 * sc),
-			"jump": Vector2(275.0 * sc, s.y - 235.0 * sc),
-			"grenade": Vector2(310.0 * sc, s.y - 355.0 * sc),
-			"smoke": Vector2(415.0 * sc, s.y - 355.0 * sc),
-			"heal": Vector2(205.0 * sc, s.y - 340.0 * sc),
-			"peek_left": Vector2(305.0 * sc, s.y - 475.0 * sc),
-			"peek_right": Vector2(410.0 * sc, s.y - 475.0 * sc),
-			"weapon": Vector2(115.0 * sc, s.y - 515.0 * sc),
-			"interact": Vector2(235.0 * sc, s.y - 580.0 * sc),
-			"drone": Vector2(520.0 * sc, s.y - 355.0 * sc),
-		}
-	elif preset == 1:
-		# Компактный: кнопки сгруппированы плотнее к углам
-		base = {
-			"joy": Vector2(125.0 * sc, s.y - 130.0 * sc),
-			"fire": Vector2(s.x - 95.0 * sc, s.y - 95.0 * sc),
-			"reload": Vector2(s.x - 95.0 * sc, s.y - 230.0 * sc),
-			"aim": Vector2(s.x - 95.0 * sc, s.y - 325.0 * sc),
-			"crouch": Vector2(s.x - 225.0 * sc, s.y - 95.0 * sc),
-			"jump": Vector2(s.x - 225.0 * sc, s.y - 190.0 * sc),
-			"grenade": Vector2(s.x - 225.0 * sc, s.y - 285.0 * sc),
-			"smoke": Vector2(s.x - 305.0 * sc, s.y - 285.0 * sc),
-			"heal": Vector2(s.x - 160.0 * sc, s.y - 285.0 * sc),
-			"peek_left": Vector2(s.x - 310.0 * sc, s.y - 380.0 * sc),
-			"peek_right": Vector2(s.x - 230.0 * sc, s.y - 380.0 * sc),
-			"weapon": Vector2(s.x - 95.0 * sc, s.y - 415.0 * sc),
-			"interact": Vector2(s.x - 160.0 * sc, s.y - 430.0 * sc),
-			"drone": Vector2(s.x - 385.0 * sc, s.y - 285.0 * sc),
-		}
-	elif preset == 2:
-		# Разреженный: для больших планшетов
-		base = {
-			"joy": Vector2(175.0 * sc, s.y - 175.0 * sc),
-			"fire": Vector2(s.x - 135.0 * sc, s.y - 135.0 * sc),
-			"reload": Vector2(s.x - 135.0 * sc, s.y - 330.0 * sc),
-			"aim": Vector2(s.x - 135.0 * sc, s.y - 450.0 * sc),
-			"crouch": Vector2(s.x - 330.0 * sc, s.y - 135.0 * sc),
-			"jump": Vector2(s.x - 330.0 * sc, s.y - 270.0 * sc),
-			"grenade": Vector2(s.x - 330.0 * sc, s.y - 400.0 * sc),
-			"smoke": Vector2(s.x - 435.0 * sc, s.y - 400.0 * sc),
-			"heal": Vector2(s.x - 225.0 * sc, s.y - 400.0 * sc),
-			"peek_left": Vector2(s.x - 440.0 * sc, s.y - 520.0 * sc),
-			"peek_right": Vector2(s.x - 335.0 * sc, s.y - 520.0 * sc),
-			"weapon": Vector2(s.x - 135.0 * sc, s.y - 570.0 * sc),
-			"interact": Vector2(s.x - 225.0 * sc, s.y - 590.0 * sc),
-			"drone": Vector2(s.x - 540.0 * sc, s.y - 400.0 * sc),
-		}
-	else:
-		# Стандартный (проверенные безопасные зоны без перекрытия кнопок)
-		base = {
-			"joy": Vector2(170.0 * sc, s.y - 160.0 * sc),
-			"fire": Vector2(s.x - 130.0 * sc, s.y - 135.0 * sc),
-			"reload": Vector2(s.x - 120.0 * sc, s.y - 275.0 * sc),
-			"aim": Vector2(s.x - 120.0 * sc, s.y - 395.0 * sc),
-			"crouch": Vector2(s.x - 275.0 * sc, s.y - 125.0 * sc),
-			"jump": Vector2(s.x - 275.0 * sc, s.y - 235.0 * sc),
-			"grenade": Vector2(s.x - 310.0 * sc, s.y - 355.0 * sc),
-			"smoke": Vector2(s.x - 415.0 * sc, s.y - 355.0 * sc),
-			"heal": Vector2(s.x - 205.0 * sc, s.y - 340.0 * sc),
-			"peek_left": Vector2(s.x - 410.0 * sc, s.y - 475.0 * sc),
-			"peek_right": Vector2(s.x - 305.0 * sc, s.y - 475.0 * sc),
-			"weapon": Vector2(s.x - 115.0 * sc, s.y - 515.0 * sc),
-			"interact": Vector2(s.x - 235.0 * sc, s.y - 580.0 * sc),
-			"drone": Vector2(s.x - 520.0 * sc, s.y - 355.0 * sc),
-		}
-
-	# Применяем пользовательские индивидуальные смещения с защитой от вылета за экран
-	var safe := _safe_rect()
-	for k in base.keys():
-		var offset := GameSettings.get_hud_button_offset(k) if ("get_hud_button_offset" in GameSettings) else Vector2.ZERO
-		var target: Vector2 = base[k] + offset
-		var r: float = _joy_radius() if k == "joy" else (_fire_radius() if k == "fire" else _small_radius())
-		base[k] = Vector2(
-			clampf(target.x, safe.position.x + r + 8.0, safe.end.x - r - 8.0),
-			clampf(target.y, safe.position.y + r + 8.0, safe.end.y - r - 8.0)
-		)
-
-	# Переключатель снаряжения: иконка в руке + стрелки влево/вправо (сверху справа).
-	var er := _small_radius() * 0.80
-	base["equip_icon"] = Vector2(170.0 * sc, s.y - 330.0 * sc)
-	base["equip_prev"] = base["equip_icon"] + Vector2(-er * 2.15, 0.0)
-	base["equip_next"] = base["equip_icon"] + Vector2(er * 2.15, 0.0)
-
-	# Крестовина управления техникой (появляется только внутри джипа).
-	var vp := Vector2(s.x - 210.0 * sc, s.y - 190.0 * sc)
-	var vr := _fire_radius() * 0.92
-	base["veh_up"] = vp + Vector2(0.0, -vr * 1.28)
-	base["veh_down"] = vp + Vector2(0.0, vr * 1.28)
-	base["veh_left"] = vp + Vector2(-vr * 1.28, 0.0)
-	base["veh_right"] = vp + Vector2(vr * 1.28, 0.0)
-	base["veh_exit"] = vp + Vector2(0.0, 0.0)
-	base["veh_fire"] = Vector2(s.x - 95.0 * sc, s.y - 95.0 * sc)
-
-	_layout_cache = base
-	return base
+	_layout_cache = FRONTLINEHudLayout.layout(size, GameSettings.hud_scale, GameSettings.hud_preset, _safe_rect())
+	return _layout_cache
 
 func set_interact_visible(is_visible: bool) -> void:
 	if _interact_visible == is_visible:

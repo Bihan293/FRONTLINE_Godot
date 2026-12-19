@@ -198,7 +198,7 @@ func _append_shadow_box_mesh(center: Vector3, size: Vector3, color: Color) -> vo
 func _merged_quad_colors(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, color: Color) -> PackedColorArray:
 	var height := maxf(maxf(a.y, b.y), maxf(c.y, d.y)) - minf(minf(a.y, b.y), minf(c.y, d.y))
 	if absf(normal.y) < 0.5 and height > 0.6:
-		var low := color.darkened(0.20)
+		var low := color.darkened(0.26)
 		return PackedColorArray([low, low, color, color])
 	return PackedColorArray([color, color, color, color])
 
@@ -235,15 +235,14 @@ func _get_merged_material() -> StandardMaterial3D:
 	mat.albedo_color = Color.WHITE
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
-	mat.roughness = 0.94
+	mat.roughness = 0.95
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if GameSettings.quality > 0:
-		if _detail_texture == null:
-			_detail_texture = _make_detail_texture()
-		mat.albedo_texture = _detail_texture
-		# UV уже мировые — трипланар больше не нужен (втрое меньше выборок).
-		mat.uv1_triplanar = false
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if _detail_texture == null:
+		_detail_texture = _make_detail_texture()
+	mat.albedo_texture = _detail_texture
+	# UV уже мировые — трипланар больше не нужен (втрое меньше выборок).
+	mat.uv1_triplanar = false
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_merged_material = mat
 	return mat
 
